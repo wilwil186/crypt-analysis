@@ -4,7 +4,7 @@ Sistema de análisis cuantitativo de criptomonedas que produce un plan de invers
 
 ## ¿Qué hace?
 
-El notebook `crypto_analysis.ipynb` ejecuta un pipeline completo de 71 celdas:
+El notebook `crypto_analysis.ipynb` ejecuta un pipeline completo de 62 celdas:
 
 1. Descarga el **top-20 de criptos** por capitalización de mercado (CoinGecko) en tiempo real
 2. Calcula **indicadores técnicos** sobre datos diarios y semanales: EMA, RSI, MACD, ATR, Bollinger, Fibonacci, SuperTrend, ADX
