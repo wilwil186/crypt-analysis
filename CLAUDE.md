@@ -14,7 +14,7 @@ A single Jupyter notebook (`crypto_analysis.ipynb`) that runs an end-to-end quan
 - Run the notebook **top-to-bottom**. Cells are stateful and order-dependent — never run a later cell in isolation.
 - Live network calls at execution time: CoinGecko (`api.coingecko.com`) for the dynamic universe, Yahoo Finance (`yfinance`) for prices, Alternative.me (`api.alternative.me/fng`) for Fear & Greed, and 4 RSS feeds for news sentiment. All have `try/except` fallbacks to hardcoded defaults — preserve that pattern.
 
-## Notebook architecture (62 cells)
+## Notebook architecture (64 cells)
 
 One linear pipeline that **funnels to a single visible recommendation**. Sections §2–12 analyse `PRIMARY` (BTC-USD) in depth (research); §13–14 build + validate the investment engine **silently**; §15 renders the one actionable output. Cell indices below are approximate — the reorg deleted 9 redundant preview cells, so match by cell `id`/content, not by number.
 
@@ -68,6 +68,9 @@ Core investment engine. **All allocation previews here are silenced** (deleted o
 ### §17 Señales de Venta (`sell-code-01`) — secondary detail table
 - Redefines `sell_score(tk)` (overwrites `al_cd07` definition, no conflict). Builds `sell_tbl` with `Zona DCA` and `Acción` **imported from `alert['ACCIÓN_FINAL']`** (never recalculated). Now **displays** a styled sell-signals/rebalance table (SELL_SCORE + technical signal + hypothetical 52w equal-weight deviation vs `TARGET_WEIGHT`) as a secondary detail view under the main recommendation. `_classify()` kept as fallback.
 
+### §18 Órdenes OCO (`oco-md-01`, `oco-code-01`) — execution detail table
+- `oco_levels(tk)` computes OCO order levels for every asset bought this month (`PLAN_TODO`, which ⊇ `PLAN_PRUDENTE`): **TP sell-limit** = price + 2.0×ATRw, trimmed to just under `ATH52` if that resistance sits between +3% and the TP, floor +2%, **ceiling +50%**; **SL stop** = price − 1.5×ATRw, raised to `SMA40×0.97` when that support is closer (classic stop-under-support), always between −2% and −30%; **SL limit** = stop × 0.99. Displays `oco_tbl` (aporte $, units ≈ aporte/price, TP/SL levels + %, R:R). Invariant: `tp > price > sl_stop > sl_limit`. This is execution detail (how to place the orders), not a competing allocation — the $ amounts are imported from `PLAN_TODO`.
+
 ## ACCIÓN_FINAL — 7 rules (priority order)
 
 ```
@@ -89,7 +92,7 @@ Rules 1–2 (sell signals) always override buy zones — no contradictions.
 - **`Aporte ajustado` must stay coherent with `ACCIÓN_FINAL`** via `APORTE_MULT`. Never show a "reduce" action next to a full contribution again — that contradiction was the whole point of the reorg.
 - `PLAN_PRUDENTE` + `CASH_PRUDENTE` must sum to `MONTHLY_CAPITAL`; `PLAN_TODO` = prudente + freed cash into external buys. Both are built in `al_cd07` and only rendered in `nt_cd02`.
 - Stale filter threshold is 30 days (`dca_cd01`). If a ticker's last candle > 30 days old, it's excluded from `WK`, `WKI`, `DCA`, and therefore the alert.
-- **`nt_cd02` (`_lineas()`) is the primary product output** (the buy recommendation). Other visible cells are supporting, not competing: `dca_cd02` (score ranking), `regime-code-01`, validation backtests (`opt_cd02/03`, `opt_cd07/08`, `al_cd04/05`), and `sell-code-01` (§17 sell-signals detail table). The deleted preview cells were the ones that *duplicated* the recommendation — don't reintroduce a second $-allocation table.
+- **`nt_cd02` (`_lineas()`) is the primary product output** (the buy recommendation). Other visible cells are supporting, not competing: `dca_cd02` (score ranking), `regime-code-01`, validation backtests (`opt_cd02/03`, `opt_cd07/08`, `al_cd04/05`), `sell-code-01` (§17 sell-signals detail table), and `oco-code-01` (§18 OCO execution levels — imports its $ amounts from `PLAN_TODO`, never computes its own allocation). The deleted preview cells were the ones that *duplicated* the recommendation — don't reintroduce a second $-allocation table.
 
 ## `_dynamic.py` — notebook patcher (LEGACY / defunct)
 
