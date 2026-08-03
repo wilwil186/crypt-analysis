@@ -4,7 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single Jupyter notebook (`crypto_analysis.ipynb`) that runs an end-to-end quantitative analysis of the top-20 crypto market and produces a **monthly DCA investment alert** — the only visible output. No app, no test suite, no package. Code, comments, and output are in Spanish; keep new code in Spanish to match.
+This repo holds three unrelated projects:
+
+1. **`crypto_analysis.ipynb`** (repo root) — a single Jupyter notebook that runs an end-to-end quantitative analysis of the top-20 crypto market and produces a **monthly DCA investment alert** — the only visible output. No app, no test suite, no package. Code, comments, and output are in Spanish; keep new code in Spanish to match. This is the primary project and the rest of this file (up to `ollama-trader/`, below) documents it.
+2. **`ollama-trader/`** — a separate full-stack MVP (FastAPI + React) that gets a local Ollama LLM to generate BUY/SELL/HOLD signals from Binance technical indicators. See [ollama-trader](#ollama-trader) below. It does not share code, data, or config with the notebook.
+3. **`btc-advisor/`** — a one-shot Python CLI script (`advise.py`), not a server or bot: on each run it analyses BTC/USDC on the latest closed 5-min candle plus market mood (Fear&Greed + news sentiment) and prints a BUY/SELL/HOLD verdict with confidence, reasoning, and (for BUY) code-computed stop-loss/take-profit levels. No dashboard, no HTML, no simulated portfolio — it's meant to be invoked repeatedly by Claude Code itself (e.g. on a ~5-min wakeup loop) and the output relayed to the user in chat as trading advice for a human to act on manually. See [btc-advisor](#btc-advisor) below.
 
 ## Environment & running
 
@@ -105,3 +109,91 @@ Not part of the analysis. It once converted a static universe/config into the dy
 - Never hardcode credentials — read from `os.environ` with empty-string default.
 - No Telegram/email delivery cells in the notebook. The alert is printed to cell output only.
 - The notebook is committed with outputs so the alert is visible on GitHub without running it.
+
+## ollama-trader
+
+MVP in `ollama-trader/`: FastAPI backend fetches Binance klines, computes 6 indicators (SMA20/50, RSI14, MACD, Bollinger Bands — `backend/utils/indicators.py`), builds a Spanish-language prompt and asks a local Ollama model for a BUY/SELL/HOLD signal with confidence + reasoning (`backend/services/analysis_service.py`, `ollama_service.py`). Every call to the analysis endpoint persists the resulting signal to SQLite (`backend/database/db.py`). React (Vite + Tailwind + Recharts) frontend polls the backend and renders a chart, indicator cards, and a signal card (`frontend/src/pages/Dashboard.jsx`).
+
+### Running
+
+```bash
+# Ollama on the host
+ollama serve &
+ollama pull qwen2.5:7b        # default model, override with OLLAMA_MODEL
+
+# Backend
+cd ollama-trader/backend
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+python main.py                 # http://localhost:8000
+
+# Frontend (separate terminal)
+cd ollama-trader/frontend
+npm install
+npm run dev                    # http://localhost:5173
+```
+
+Or via Docker: `cp .env.example .env && docker compose up --build` (from `ollama-trader/`). The backend container reaches host Ollama via `host.docker.internal` (mapped to `host-gateway` in `docker-compose.yml` for Linux).
+
+### Architecture
+
+- **`backend/config.py`** — `Config` class reads all settings from env vars (`BINANCE_API_KEY/SECRET`, `OLLAMA_URL`, `OLLAMA_MODEL`, `DATABASE_PATH`, `PORT`). No hardcoded credentials; `BinanceService` lazily constructs its client so a key-less instance still works for public endpoints.
+- **Request flow**: `GET /api/crypto/{symbol}/analysis?timeframe=` → `BinanceService.get_klines` (last 100 closes) → `AnalysisService.calculate_indicators` → `AnalysisService.generate_signal` (builds prompt, calls `OllamaService.analyze`, parses `SIGNAL:`/`CONFIANZA:`/`RAZON:` lines from the raw LLM text) → `db.save_signal` → JSON response including the raw `closes` array (frontend charts off this, not a separate klines call).
+- **`GET /api/signals?limit=`** reads persisted signals back out of SQLite, most recent first. **`GET /api/health`** reports Ollama reachability via `OllamaService.is_available()` (hits `/api/tags`).
+- Full endpoint contract + example payloads: `ollama-trader/docs/API.md`. Setup/troubleshooting detail: `ollama-trader/docs/SETUP.md`.
+- `ollama-trader/README.md`'s Quick Start section is current; everything below it ("Guía original de desarrollo") is the original step-by-step build plan kept for reference — code snippets there (e.g. `calculate_macd`, the old `qwen2.5` model name without `:7b`) are stale relative to the real implementation and should not be copied from.
+- No test suite in this subproject either.
+
+## btc-advisor
+
+`btc-advisor/advise.py` — a one-shot CLI script for BTC/USDC (`SYMBOL`, default `BTCUSDC`) on 5-minute
+candles. Run with `cd btc-advisor && source venv/bin/activate && python advise.py` (after
+`pip install -r requirements.txt`, Ollama running). Each invocation does one analysis and exits —
+**there is no server, no dashboard, and no simulated portfolio.** It's designed to be called repeatedly
+by Claude Code (e.g. via a ~5-min `ScheduleWakeup` loop) and the printed advice relayed to the user in
+chat; the user acts on it manually. This is deliberately not a bot: the human stays in the loop on
+every buy/sell decision.
+
+- **Why 5 min is the floor, not a compute constraint**: a 5-min candle only closes every 5 minutes, so
+  polling faster just re-analyses the same candle. Measured end-to-end latency (Binance fetch +
+  indicators + Ollama `qwen2.5:7b`) is ~5-45s depending on whether the mood cache needs a refresh —
+  comfortably inside the window. Don't "optimize" the interval down; if faster updates are ever wanted,
+  the candle `INTERVAL` in `config.py` would need to shrink too (with the tradeoff of noisier signals).
+- **Market mood runs first**: `services/mood_service.get_mood(cache_path, ttl_seconds)` — Fear & Greed
+  Index (Alternative.me) + VADER sentiment over BTC headlines from the same 4 RSS feeds as the notebook.
+  Cached to a JSON file (`data/mood_cache.json`, TTL `MOOD_REFRESH_SECONDS` default 1800s) because this
+  is a one-shot process with no long-lived memory between invocations — re-fetching news every 5 min
+  would be pointless anyway.
+- **Each run**: `BinanceService.get_ohlc` → `services/indicators.compute_all` (EMA9/21, RSI14, MACD,
+  Bollinger, ATR14, same formulas as `ollama-trader/backend/utils/indicators.py`) →
+  `services/signal_service.technical_score` (deterministic -100..+100: trend + momentum +
+  Bollinger-position value) + `mood_adjustment` (-20..+20) → prompt sent to Ollama
+  (`services/ollama_service.py`, same client pattern as `ollama-trader`) → parses
+  `SIGNAL:`/`CONFIANZA:`/`RAZON:`.
+- **`services/levels.compute_levels`** computes stop-loss/take-profit with code, never asks the LLM for
+  price numbers (LLMs aren't reliable at numeric precision) — same principle as `oco_levels()` in the
+  notebook. Only computed when `signal == "BUY"`: `stop_loss = price - ATR_SL_MULT*atr`,
+  `take_profit = price + ATR_TP_MULT*atr` (defaults 1.5/2.0), plus risk/reward % and R:R ratio.
+- Every run appends one JSON record to `data/advice_log.jsonl` (gitignored) — full indicators, mood,
+  score breakdown, signal, and levels — for history/backtesting later. No SQLite here, a flat log is
+  enough for a stateless advisor.
+- No test suite in this subproject either.
+
+### Known limitations (from the first live test run, 2026-08-02, 5 cycles / ~15 min, BTC ranging <0.2%)
+
+- **`ATR_SL_MULT`/`ATR_TP_MULT` defaults (1.5/2.0) can produce a stop tighter than round-trip trading
+  cost.** Observed: ATR14 ~70-90 on BTC ~$63k → SL ~-0.18%. Binance spot taker fee alone is 0.1% each
+  way (~0.2% round trip), so a real fill could get eaten by fees/slippage before price genuinely
+  reverses, and the reported R:R (gross) overstates the real edge. Before sizing a real trade off these
+  levels, treat sub-~0.3% SL/TP bands with suspicion — widening the multipliers or fee-adjusting the
+  reported R:R is the fix, not yet implemented.
+- **LLM `CONFIANZA` is not calibrated to anything.** It's free-text from the model, not derived from a
+  measurable quantity — treat the 0-100 number as flavor text, not a probability. `total_score`'s
+  distance from `BUY_TH`/`SELL_TH` is the only grounded signal-strength proxy right now.
+- **Single timeframe (5m only), no higher-timeframe confirmation** — more exposed to intra-candle noise
+  than to real market structure. A 15m/1h trend filter would cut false positives.
+- **No outcome tracking yet.** `advice_log.jsonl` records every call but nothing replays it against
+  actual subsequent price action to check whether TP or SL would've hit first — there's no measured
+  hit-rate. Build that before trusting the tool's track record on faith.
+- First test window was short and one-sided (flat market, one BUY signal, no SELL fired) — not enough
+  data to judge accuracy either way.
