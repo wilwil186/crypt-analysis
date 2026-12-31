@@ -30,7 +30,7 @@ anything about BTC use the `btc-*` skills.
   ```
   Don't edit the file while this runs; nbconvert rewrites the whole notebook at the end.
 - **Editing the notebook**: with outputs it is ~5.7MB, too big for the Read tool (so NotebookEdit is out too). Edit it with a Python `json` script: find the cell by `id`, set `source` as `splitlines(keepends=True)`, and dump with `ensure_ascii=False, indent=1` plus a trailing newline to keep the git diff clean.
-- Live network calls at execution time: CoinGecko (`api.coingecko.com`) for the dynamic universe, Yahoo Finance (`yfinance`) for prices, Alternative.me (`api.alternative.me/fng`) for Fear & Greed, and 4 RSS feeds for news sentiment. All have `try/except` fallbacks to hardcoded defaults — preserve that pattern.
+- Live network calls at execution time: CoinGecko (`api.coingecko.com`) for the dynamic universe, Yahoo Finance (`yfinance`) for prices, Alternative.me (`api.alternative.me/fng`) for Fear & Greed, and 4 RSS feeds for news sentiment. All have `try/except` fallbacks to hardcoded defaults — preserve that pattern. RSS feeds must be fetched with `requests` + `timeout` before `feedparser.parse()`: a dead feed otherwise hangs the whole run.
 
 ## Notebook architecture (64 cells)
 
@@ -103,11 +103,9 @@ Core investment engine. **All allocation previews here are silenced** (deleted o
 
 Rules 1–2 (sell signals) always override buy zones — no contradictions.
 
-**Known bug: rule 3 never fires.** In `monthly_alert()` the zone checks run EUFORIA → PULLBACK
-(`price <= sma30`) → OPORTUNIDAD (`price <= sma40*1.05`) → FUERA (`price < sma40`), and OPORTUNIDAD
-already covers everything below SMA40, so `⚫ FUERA` is unreachable. Assets that lost their long-term
-trend are labelled 🔵/🟢 (buy) instead of ⚫, and can enter `PLAN_TODO`. Fixing it means testing FUERA
-before the buy zones, which changes the recommendations; re-run the notebook afterwards.
+In `monthly_alert()` the `⚫ FUERA` check (price < SMA40, BTC/ETH exempt) must stay **first** in the zone
+cascade: PULLBACK and OPORTUNIDAD also match prices below SMA40, and when they ran first FUERA was
+unreachable and assets without a trend were recommended as buys.
 
 ## Key invariants
 
@@ -210,7 +208,7 @@ Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (
 - **`services/levels.compute_levels`** computes stop-loss/take-profit with code, never asks the LLM for
   price numbers (LLMs aren't reliable at numeric precision) — same principle as `oco_levels()` in the
   notebook. Only computed when `signal == "BUY"`: `stop_loss = price - ATR_SL_MULT*atr`,
-  `take_profit = price + ATR_TP_MULT*atr` (defaults 1.5/2.25), plus risk/reward % and R:R ratio.
+  `take_profit = price + ATR_TP_MULT*atr` (defaults 1.5/2.25), plus risk/reward % and R:R, gross and net of fees.
 - **`services/risk.py`** — position sizing + PASS/BLOCK risk gate, same pattern as
   `trader-budget`/`trader-risk` in [jakeschincariol/day-trader-skill](https://github.com/jakeschincariol/day-trader-skill).
   `size_position()`: `units = (CAPITAL_USD * RISK_PER_TRADE_PCT) / (price - stop_loss)`, capped at
@@ -272,19 +270,13 @@ Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (
 
 ### Known limitations (most from the first live test run, 2026-08-02, 5 cycles / ~15 min, BTC ranging <0.2%)
 
-- **R:R is constant, `ATR_TP_MULT / ATR_SL_MULT`, and the defaults give exactly `MIN_RR`** (2.25/1.5 =
-  1.5, hence `RR_EPS` in the gate). Lowering TP, widening SL or raising `MIN_RR` alone makes every BUY
-  `BLOCK`, as the original 2.0 did. Same in the Android app.
+- **The gate's R:R is net of fees** (`rr_neto` in `levels.py`/`levels.js`, `FEE_PCT` = 0.1% per side) and
+  `MIN_RR` = 1.0 applies to that. Gross R:R is constant (2.25/1.5 = 1.5), so with the defaults the
+  check amounts to "stop at least ~0.8% away"; quiet 5m markets will mostly `BLOCK`, by design.
+  Slippage is not modelled, and `max_loss_usd` and Time Machine are still before fees.
 - **The last candle is still open.** Binance returns the in-progress candle last and both `advise.py`
   and the app use it unfiltered as price and indicator input, so results can change within a candle.
 
-- **`ATR_SL_MULT`/`ATR_TP_MULT` defaults (1.5/2.25) can produce a stop tighter than round-trip trading
-  cost.** Observed: ATR14 ~70-90 on BTC ~$63k → SL ~-0.18%. Binance spot taker fee alone is 0.1% each
-  way (~0.2% round trip), so a real fill could get eaten by fees/slippage before price genuinely
-  reverses, and the reported R:R (gross) overstates the real edge. Before sizing a real trade off these
-  levels, treat sub-~0.3% SL/TP bands with suspicion — widening the multipliers or fee-adjusting the
-  reported R:R is the fix, not yet implemented. **The risk gate does not catch this**: position size is
-  capped at `MAX_POSITION_PCT` instead of blocked, so a BUY with a fee-eaten stop can show `PASS`.
 - **No daily realized-loss limit.** `MAX_TRADES_PER_DAY` in `services/risk.py` counts `BUY` signals
   emitted, not trades actually taken or their outcome — a true daily-loss circuit breaker needs outcome
   tracking (next bullet) first.
