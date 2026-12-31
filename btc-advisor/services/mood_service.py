@@ -32,7 +32,8 @@ def fetch_news_sentiment(max_articles=40):
     headlines = []
     for url in FEEDS:
         try:
-            feed = feedparser.parse(url)
+            resp = requests.get(url, timeout=10)
+            feed = feedparser.parse(resp.content)
         except Exception as e:
             print(f"RSS error ({url}): {e}")
             continue

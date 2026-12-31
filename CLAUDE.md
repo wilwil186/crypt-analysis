@@ -154,6 +154,15 @@ by Claude Code (e.g. via a ~5-min `ScheduleWakeup` loop) and the printed advice 
 chat; the user acts on it manually. This is deliberately not a bot: the human stays in the loop on
 every buy/sell decision.
 
+**Primary interface is now two Claude Code skills in `.claude/skills/`: `btc-trader` and
+`btc-timemachine`.** They adapt the SKILL.md-packaged architecture of
+[jakeschincariol/day-trader-skill](https://github.com/jakeschincariol/day-trader-skill) (equities via
+Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (unchanged underneath),
+`btc-timemachine` wraps the new `btc-advisor/timemachine.py` Monte-Carlo bootstrap backtest. See
+`btc-advisor/LEGACY.md` for exactly what was ported, what was deliberately left out (the equities-only
+skills: scanner, news, entry/exit, broker, alerts, analyst, pelosi — none apply to a single 24/7 crypto
+pair), and a real hang bug this adaptation found and fixed in `mood_service.py` (see below).
+
 - **Why 5 min is the floor, not a compute constraint**: a 5-min candle only closes every 5 minutes, so
   polling faster just re-analyses the same candle. Measured end-to-end latency (Binance fetch +
   indicators + Ollama `qwen2.5:7b`) is ~5-45s depending on whether the mood cache needs a refresh —
@@ -163,7 +172,11 @@ every buy/sell decision.
   Index (Alternative.me) + VADER sentiment over BTC headlines from the same 4 RSS feeds as the notebook.
   Cached to a JSON file (`data/mood_cache.json`, TTL `MOOD_REFRESH_SECONDS` default 1800s) because this
   is a one-shot process with no long-lived memory between invocations — re-fetching news every 5 min
-  would be pointless anyway.
+  would be pointless anyway. **Each feed fetch has an explicit `requests.get(url, timeout=10)` before
+  handing the bytes to `feedparser.parse()`** — found by running the whole pipeline live: one feed
+  (`cryptoslate.com/feed/`) hung for 7+ minutes because `feedparser.parse(url)` has no timeout of its
+  own. Same fix principle as `trader-news/news.py`'s `urlopen(req, timeout=30)` in the skill repo above.
+  Don't revert to passing a bare URL into `feedparser.parse()`.
 - **Each run**: `BinanceService.get_ohlc` → `services/indicators.compute_all` (EMA9/21, RSI14, MACD,
   Bollinger, ATR14, same formulas as `ollama-trader/backend/utils/indicators.py`) →
   `services/signal_service.technical_score` (deterministic -100..+100: trend + momentum +
@@ -174,6 +187,26 @@ every buy/sell decision.
   price numbers (LLMs aren't reliable at numeric precision) — same principle as `oco_levels()` in the
   notebook. Only computed when `signal == "BUY"`: `stop_loss = price - ATR_SL_MULT*atr`,
   `take_profit = price + ATR_TP_MULT*atr` (defaults 1.5/2.0), plus risk/reward % and R:R ratio.
+- **`services/risk.py`** — position sizing + PASS/BLOCK risk gate, same pattern as
+  `trader-budget`/`trader-risk` in [jakeschincariol/day-trader-skill](https://github.com/jakeschincariol/day-trader-skill).
+  `size_position()`: `units = (CAPITAL_USD * RISK_PER_TRADE_PCT) / (price - stop_loss)`. `evaluate_risk()`
+  checks, independently: valid sizing, `MIN_NOTIONAL_USD`, `MAX_POSITION_PCT` of capital,
+  `CAPITAL_USD` affordability, `MIN_RR`, and `MAX_TRADES_PER_DAY` (counts `BUY` signals already in
+  `advice_log.jsonl` today, UTC — a proxy for "trades", since the script doesn't know which signals
+  the user actually acted on). Any failing check blocks the whole gate. Only runs when `levels` is
+  non-`None` (i.e. `signal == "BUY"`). Still not a daily *realized* loss limit — see known limitations.
+- **`btc-advisor/timemachine.py`** — Monte Carlo bootstrap backtest, adapted from
+  `trader-timemachine` in the skill repo above. Downloads `--days` (default 30) of 5m candles via
+  `python-binance`'s `get_historical_klines` (paginated automatically), buckets every historical bar
+  into one of 288 time-of-day slots (5m × 24h, since BTC trades 24/7 — no NYSE session to anchor on
+  like the original), then replays `--replays` (default 10000) random walks of `--horizon` (default 48)
+  bars forward from the current entry, drawing each step's OHLC ratios from a historically nearby slot,
+  checking stop-before-target each bar (conservative tie-break, same as the original). Reports
+  target-first / stop-first / still-open %, a verdict line (target's share of decided outcomes vs. the
+  break-even share `1/(1+R)`), average R, and a price percentile band at the horizon. Unlike the
+  original, does **not** replay the exact historical rule session-by-session (there's no session to
+  replay it on) — bootstrap-only. Directly answers the "No outcome tracking yet" known limitation below,
+  for a hypothetical entry — it is not a trade-outcome log of trades actually taken.
 - Every run appends one JSON record to `data/advice_log.jsonl` (gitignored) — full indicators, mood,
   score breakdown, signal, and levels — for history/backtesting later. No SQLite here, a flat log is
   enough for a stateless advisor.
@@ -186,14 +219,24 @@ every buy/sell decision.
   way (~0.2% round trip), so a real fill could get eaten by fees/slippage before price genuinely
   reverses, and the reported R:R (gross) overstates the real edge. Before sizing a real trade off these
   levels, treat sub-~0.3% SL/TP bands with suspicion — widening the multipliers or fee-adjusting the
-  reported R:R is the fix, not yet implemented.
+  reported R:R is the fix, not yet implemented. The risk gate (`services/risk.py`) partially masks the
+  symptom — a tight SL forces an oversized position to risk `RISK_PER_TRADE_PCT`, which the
+  `tamaño_maximo`/`capital_suficiente` checks then correctly `BLOCK` — but it doesn't fix the
+  underlying fee-adjusted-R:R problem.
+- **No daily realized-loss limit.** `MAX_TRADES_PER_DAY` in `services/risk.py` counts `BUY` signals
+  emitted, not trades actually taken or their outcome — a true daily-loss circuit breaker needs outcome
+  tracking (next bullet) first.
 - **LLM `CONFIANZA` is not calibrated to anything.** It's free-text from the model, not derived from a
   measurable quantity — treat the 0-100 number as flavor text, not a probability. `total_score`'s
   distance from `BUY_TH`/`SELL_TH` is the only grounded signal-strength proxy right now.
 - **Single timeframe (5m only), no higher-timeframe confirmation** — more exposed to intra-candle noise
   than to real market structure. A 15m/1h trend filter would cut false positives.
-- **No outcome tracking yet.** `advice_log.jsonl` records every call but nothing replays it against
-  actual subsequent price action to check whether TP or SL would've hit first — there's no measured
-  hit-rate. Build that before trusting the tool's track record on faith.
+- **No outcome tracking yet** for trades actually taken. `advice_log.jsonl` records every call but
+  nothing replays it against actual subsequent price action to check whether a *real* fill's TP or SL
+  would've hit first — there's no measured hit-rate for the tool's own track record.
+  `btc-advisor/timemachine.py` (above) answers a related but different question — "if I entered now at
+  these levels, how often would TP beat SL historically?" — via bootstrap simulation, not by replaying
+  what actually happened after past signals. Build real outcome tracking before trusting the tool's
+  track record on faith; Time Machine is not a substitute for that.
 - First test window was short and one-sided (flat market, one BUY signal, no SELL fired) — not enough
   data to judge accuracy either way.

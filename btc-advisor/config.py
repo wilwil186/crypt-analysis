@@ -27,3 +27,10 @@ class Config:
     ATR_TP_MULT = float(os.getenv("ATR_TP_MULT", 2.0))
 
     MOOD_REFRESH_SECONDS = int(os.getenv("MOOD_REFRESH_SECONDS", 1800))
+
+    CAPITAL_USD = float(os.getenv("CAPITAL_USD", 1000))
+    RISK_PER_TRADE_PCT = float(os.getenv("RISK_PER_TRADE_PCT", 0.01))
+    MAX_POSITION_PCT = float(os.getenv("MAX_POSITION_PCT", 0.25))
+    MAX_TRADES_PER_DAY = int(os.getenv("MAX_TRADES_PER_DAY", 5))
+    MIN_RR = float(os.getenv("MIN_RR", 1.5))
+    MIN_NOTIONAL_USD = float(os.getenv("MIN_NOTIONAL_USD", 10))

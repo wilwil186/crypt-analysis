@@ -9,6 +9,7 @@ from services.binance_service import BinanceService
 from services.indicators import compute_all
 from services.levels import compute_levels
 from services.mood_service import get_mood
+from services.risk import evaluate_risk, size_position
 from services.signal_service import SignalService
 
 
@@ -26,6 +27,12 @@ def run():
     result = SignalService().decide(Config.SYMBOL, price, ind, mood)
     levels = compute_levels(result["signal"], price, ind["atr"], Config.ATR_SL_MULT, Config.ATR_TP_MULT)
 
+    sizing = None
+    risk_gate = None
+    if levels:
+        sizing = size_position(price, levels["stop_loss"], Config.CAPITAL_USD, Config.RISK_PER_TRADE_PCT)
+        risk_gate = evaluate_risk(sizing, levels, Config.LOG_PATH, Config)
+
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "symbol": Config.SYMBOL,
@@ -41,6 +48,8 @@ def run():
         "confidence": result["confidence"],
         "reasoning": result["reasoning"],
         "levels": levels,
+        "sizing": sizing,
+        "risk_gate": risk_gate,
     }
 
     os.makedirs(os.path.dirname(Config.LOG_PATH), exist_ok=True)
@@ -72,6 +81,22 @@ def print_report(r):
             f"Entrada ~${lv['entrada']:,.2f}  |  Stop Loss ${lv['stop_loss']:,.2f} (-{lv['riesgo_pct']:.2f}%)  |  "
             f"Take Profit ${lv['take_profit']:,.2f} (+{lv['recompensa_pct']:.2f}%)  |  R:R {lv['rr_ratio']:.2f}"
         )
+
+        sz = r["sizing"]
+        if sz:
+            print(
+                f"Tamaño sugerido: {sz['units']:.6f} BTC (~${sz['notional_usd']:,.2f})  |  "
+                f"riesgo máx ${sz['max_loss_usd']:,.2f} ({Config.RISK_PER_TRADE_PCT * 100:.1f}% de "
+                f"${Config.CAPITAL_USD:,.0f} de capital)"
+            )
+
+        gate = r["risk_gate"]
+        if gate:
+            icon = "✅" if gate["status"] == "PASS" else "🛑"
+            print(f"Risk gate: {icon} {gate['status']}")
+            for c in gate["checks"]:
+                mark = "✓" if c["passed"] else "✗"
+                print(f"  {mark} {c['name']}: {c['detail']}")
     else:
         print("Sin niveles de entrada (solo se calculan cuando la señal es BUY).")
 

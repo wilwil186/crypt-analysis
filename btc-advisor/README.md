@@ -6,6 +6,14 @@ mercado y da una recomendación BUY/SELL/HOLD con niveles de stop-loss/take-prof
 ejecuta manualmente. Pensado para que **Claude Code lo invoque en un loop de ~5 min** y te pase la
 recomendación directamente en el chat — sin generar ninguna página web.
 
+**Interfaz principal: dos skills de Claude Code** en `../.claude/skills/` — `btc-trader` (este
+pipeline) y `btc-timemachine` (`timemachine.py`, backtest Monte Carlo sobre los niveles de una señal
+BUY). Adaptan la arquitectura de
+[jakeschincariol/day-trader-skill](https://github.com/jakeschincariol/day-trader-skill) (SKILL.md +
+script, risk gate PASS/BLOCK, Time Machine bootstrap) de acciones de EE.UU./Alpaca a BTC/Binance. Ver
+[`LEGACY.md`](LEGACY.md) para qué se adaptó, qué se dejó afuera y un bug real que encontramos y
+corregimos al verificarlo. `advise.py` y `timemachine.py` siguen corriendo igual a mano si hace falta.
+
 No comparte código, datos ni configuración con `../crypto_analysis.ipynb` ni `../ollama-trader/`,
 aunque reutiliza sus mismos patrones (indicadores + cliente Ollama de `ollama-trader`, Fear&Greed +
 sentimiento de noticias del notebook).
@@ -20,7 +28,12 @@ sentimiento de noticias del notebook).
 4. Le pasa todo a Ollama, que da el veredicto final `SIGNAL`/`CONFIANZA`/`RAZON` en texto.
 5. Si la señal es `BUY`, calcula stop-loss y take-profit **con código** (nunca le pide precios exactos
    al LLM) usando ATR14: `SL = precio - 1.5×ATR`, `TP = precio + 2×ATR`.
-6. Imprime el reporte y guarda un registro JSON en `data/advice_log.jsonl` (gitignored) para
+6. Si la señal es `BUY`, calcula el tamaño de posición sugerido (`services/risk.py`, mismo patrón que
+   `trader-budget`/`trader-risk` del repo [day-trader-skill](https://github.com/jakeschincariol/day-trader-skill)):
+   `unidades = (capital × riesgo_por_operación%) / riesgo_por_BTC`. Luego corre un **risk gate**
+   PASS/BLOCK que valida monto mínimo de orden, tamaño máximo por posición, capital disponible, R:R
+   mínimo y operaciones ya emitidas hoy — bloquea la señal si cualquiera falla.
+7. Imprime el reporte y guarda un registro JSON en `data/advice_log.jsonl` (gitignored) para
    histórico/backtesting.
 
 ## Quick start
@@ -46,6 +59,40 @@ Razón: El sentimiento técnico es ligeramente negativo, pero el precio está ce
 RSI 28.9 | EMA9 63132.3 / EMA21 63188.9 | MACD hist 1.22 | ATR 75.02
 Mood: Fear&Greed 28 (Fear) | noticias BTC -0.21 sobre 13 titulares
 Entrada ~$63,080.45  |  Stop Loss $62,967.92 (-0.18%)  |  Take Profit $63,230.49 (+0.24%)  |  R:R 1.33
+Tamaño sugerido: 0.088670 BTC (~$5,593.24)  |  riesgo máx $10.00 (1.0% de $1,000 de capital)
+Risk gate: 🛑 BLOCK
+  ✓ tamaño_valido: 0.088670 BTC (~$5,593.24)
+  ✓ monto_minimo: $5,593.24 vs mínimo $10.00
+  ✗ tamaño_maximo: $5,593.24 vs máximo $250.00 (25% del capital)
+  ✗ capital_suficiente: $5,593.24 vs capital $1,000.00
+  ✓ riesgo_recompensa: R:R 1.33 vs mínimo 1.50
+  ✓ operaciones_del_dia: 0 señales BUY hoy vs máximo 5
+```
+
+Este caso real muestra por qué el gate importa: el stop a 1.5×ATR está tan cerca del precio (-0.18%,
+ver [limitaciones conocidas](../CLAUDE.md)) que arriesgar solo 1% del capital exige una posición de
+~5.6 veces el capital total — el gate bloquea la señal en vez de sugerir una orden imposible.
+
+## Time Machine (`timemachine.py`)
+
+Antes de tratar una señal `BUY` como algo más que una idea: remuestrea (bootstrap) las propias velas
+de 5m de BTC de los últimos N días y simula miles de caminos posibles desde la entrada actual, para ver
+con qué frecuencia el take-profit toca antes que el stop-loss. Adaptado de
+`trader-timemachine` del repo [day-trader-skill](https://github.com/jakeschincariol/day-trader-skill)
+(mismo método de remuestreo, pero sin sesión bursátil — ver [`LEGACY.md`](LEGACY.md)).
+
+```bash
+python3 timemachine.py                     # usa los niveles BUY actuales (precio/ATR de ahora)
+python3 timemachine.py --days 45 --horizon 72 --replays 20000
+```
+
+```
+Time Machine — BTCUSDC  entrada $51,253.20  stop $50,826.64  target $51,821.95  (R 1.33)
+10000 réplicas × 48 velas de 5m, pool de 30 días, seed 19
+Target primero: 36.0%  |  Stop primero: 55.8%  |  Sigue abierto: 8.3%
+De los que se decidieron: 39.2% target vs 42.9% de empate a esta R.  Cerca de un empate (coin flip / break-even).
+R promedio: -0.07
+Precio a las 48 velas (p5/p25/mediana/p75/p95): $50,827 / $50,827 / $50,827 / $51,822 / $51,822
 ```
 
 ## ¿Por qué 5 minutos?
@@ -64,6 +111,12 @@ frecuencia, hay que bajar también el `INTERVAL` de las velas (con el costo de s
 | `ATR_SL_MULT` / `ATR_TP_MULT` | `1.5` / `2.0` | Multiplicadores de ATR14 para stop-loss / take-profit |
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Modelo local usado para el veredicto |
 | `MOOD_REFRESH_SECONDS` | `1800` | Cada cuánto se re-consulta Fear&Greed + noticias |
+| `CAPITAL_USD` | `1000` | Capital total asumido, para dimensionar posiciones |
+| `RISK_PER_TRADE_PCT` | `0.01` | % del capital a arriesgar por operación (1%) |
+| `MAX_POSITION_PCT` | `0.25` | Tope de una posición como % del capital (25%) |
+| `MAX_TRADES_PER_DAY` | `5` | Máximo de señales `BUY` aceptadas por día (UTC) |
+| `MIN_RR` | `1.5` | Relación riesgo:recompensa mínima para pasar el risk gate |
+| `MIN_NOTIONAL_USD` | `10` | Monto mínimo de orden (equivalente al `MIN_TOTAL` del notebook) |
 
 ## Notas
 
@@ -73,3 +126,8 @@ frecuencia, hay que bajar también el `INTERVAL` de las velas (con el costo de s
   la lectura es "si tienes posición, considera cerrarla"; no hay niveles porque no se rastrea si el
   usuario tiene o no una posición abierta.
 - Sin suite de tests, igual que `ollama-trader`.
+- El risk gate (`services/risk.py`) solo bloquea la **señal mostrada**, nunca coloca ni cancela nada —
+  sigue sin haber bot. `operaciones_del_dia` cuenta señales `BUY` emitidas hoy en `advice_log.jsonl`
+  como proxy de "operaciones", porque el script no sabe si el usuario realmente las ejecutó. Por la
+  misma razón **no hay límite de pérdida diaria realizada** (ver "No outcome tracking yet" en el
+  `CLAUDE.md` del repo): eso requeriría rastrear resultados reales, no solo señales emitidas.
