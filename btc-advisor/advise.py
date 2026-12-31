@@ -25,7 +25,8 @@ def run():
     mood, mood_refreshed = get_mood(Config.MOOD_CACHE_PATH, Config.MOOD_REFRESH_SECONDS)
 
     result = SignalService().decide(Config.SYMBOL, price, ind, mood)
-    levels = compute_levels(result["signal"], price, ind["atr"], Config.ATR_SL_MULT, Config.ATR_TP_MULT)
+    levels = compute_levels(result["signal"], price, ind["atr"], Config.ATR_SL_MULT,
+                            Config.ATR_TP_MULT, Config.FEE_PCT)
 
     sizing = None
     risk_gate = None
@@ -80,7 +81,8 @@ def print_report(r):
         lv = r["levels"]
         print(
             f"Entrada ~${lv['entrada']:,.2f}  |  Stop Loss ${lv['stop_loss']:,.2f} (-{lv['riesgo_pct']:.2f}%)  |  "
-            f"Take Profit ${lv['take_profit']:,.2f} (+{lv['recompensa_pct']:.2f}%)  |  R:R {lv['rr_ratio']:.2f}"
+            f"Take Profit ${lv['take_profit']:,.2f} (+{lv['recompensa_pct']:.2f}%)  |  R:R {lv['rr_ratio']:.2f} "
+            f"(neto {lv['rr_neto']:.2f})"
         )
 
         sz = r["sizing"]

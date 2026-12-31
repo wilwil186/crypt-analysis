@@ -42,7 +42,7 @@ function renderResult(r) {
     el("lv-entry").textContent = fmtUsd(lv.entrada);
     el("lv-sl").textContent = `${fmtUsd(lv.stop_loss)} (-${fmtPct(lv.riesgo_pct)})`;
     el("lv-tp").textContent = `${fmtUsd(lv.take_profit)} (+${fmtPct(lv.recompensa_pct)})`;
-    el("lv-rr").textContent = lv.rr_ratio !== null ? lv.rr_ratio.toFixed(2) : "—";
+    el("lv-rr").textContent = lv.rr_neto !== null ? `${lv.rr_ratio.toFixed(2)} (neto ${lv.rr_neto.toFixed(2)})` : "—";
 
     const sz = r.sizing;
     el("sizing-line").textContent = sz
@@ -91,7 +91,7 @@ async function fetchSignal() {
     const { mood, refreshed } = await getMood(cfg.MOOD_REFRESH_SECONDS);
 
     const result = decide(price, ind, mood, cfg);
-    const levels = computeLevels(result.signal, price, ind.atr, cfg.ATR_SL_MULT, cfg.ATR_TP_MULT);
+    const levels = computeLevels(result.signal, price, ind.atr, cfg.ATR_SL_MULT, cfg.ATR_TP_MULT, cfg.FEE_PCT);
 
     let sizing = null;
     let riskGate = null;

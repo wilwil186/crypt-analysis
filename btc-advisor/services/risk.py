@@ -7,10 +7,6 @@ import os
 from datetime import datetime, timezone
 
 
-# Tolerancia para el redondeo de floats: con los defaults el R:R es justo MIN_RR.
-RR_EPS = 1e-9
-
-
 def size_position(price, stop_loss, capital_usd, risk_pct, max_position_pct=1.0):
     """unidades = (capital * riesgo%) / riesgo_por_unidad, recortado al tope de
     posición. Si se recorta, max_loss_usd baja: es la pérdida real en el stop."""
@@ -95,11 +91,11 @@ def evaluate_risk(sizing, levels, log_path, cfg):
             f"${sizing['notional_usd']:,.2f} vs capital ${cfg.CAPITAL_USD:,.2f}",
         )
 
-    if levels and levels.get("rr_ratio") is not None:
+    if levels and levels.get("rr_neto") is not None:
         add(
             "riesgo_recompensa",
-            levels["rr_ratio"] >= cfg.MIN_RR - RR_EPS,
-            f"R:R {levels['rr_ratio']:.2f} vs mínimo {cfg.MIN_RR:.2f}",
+            levels["rr_neto"] >= cfg.MIN_RR,
+            f"R:R neto de comisiones {levels['rr_neto']:.2f} vs mínimo {cfg.MIN_RR:.2f}",
         )
 
     trades_today = _trades_today(log_path)

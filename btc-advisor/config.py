@@ -32,5 +32,7 @@ class Config:
     RISK_PER_TRADE_PCT = float(os.getenv("RISK_PER_TRADE_PCT", 0.01))
     MAX_POSITION_PCT = float(os.getenv("MAX_POSITION_PCT", 0.25))
     MAX_TRADES_PER_DAY = int(os.getenv("MAX_TRADES_PER_DAY", 5))
-    MIN_RR = float(os.getenv("MIN_RR", 1.5))
+    # Comisión por lado (taker spot de Binance = 0.1%); MIN_RR se compara con el R:R neto.
+    FEE_PCT = float(os.getenv("FEE_PCT", 0.001))
+    MIN_RR = float(os.getenv("MIN_RR", 1.0))
     MIN_NOTIONAL_USD = float(os.getenv("MIN_NOTIONAL_USD", 10))

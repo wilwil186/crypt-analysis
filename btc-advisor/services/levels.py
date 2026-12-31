@@ -1,4 +1,4 @@
-def compute_levels(signal, price, atr, sl_mult, tp_mult):
+def compute_levels(signal, price, atr, sl_mult, tp_mult, fee_pct=0.0):
     """Niveles de stop-loss / take-profit calculados con código, no pedidos
     al LLM (los modelos de lenguaje no son fiables calculando precisión
     numérica de precios). Basado en ATR14 de 5m, mismo principio que
@@ -10,6 +10,9 @@ def compute_levels(signal, price, atr, sl_mult, tp_mult):
     take_profit = price + tp_mult * atr
     risk = price - stop_loss
     reward = take_profit - price
+    # Neto: la comisión se paga al entrar y al salir, se gane o se pierda.
+    net_risk = risk + fee_pct * (price + stop_loss)
+    net_reward = reward - fee_pct * (price + take_profit)
 
     return {
         "entrada": price,
@@ -18,4 +21,5 @@ def compute_levels(signal, price, atr, sl_mult, tp_mult):
         "riesgo_pct": risk / price * 100,
         "recompensa_pct": reward / price * 100,
         "rr_ratio": (reward / risk) if risk > 0 else None,
+        "rr_neto": (net_reward / net_risk) if net_risk > 0 else None,
     }

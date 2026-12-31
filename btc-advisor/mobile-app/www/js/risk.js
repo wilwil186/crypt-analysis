@@ -3,9 +3,6 @@
 const TRADE_LOG_KEY = "btc-advisor.tradeLog";
 const TRADE_LOG_MAX = 500;
 
-// Tolerancia para el redondeo de floats: con los defaults el R:R es justo MIN_RR.
-const RR_EPS = 1e-9;
-
 // Recorta al tope de posición; si recorta, max_loss_usd es la pérdida real en el stop.
 function sizePosition(price, stopLoss, capitalUsd, riskPct, maxPositionPct = 1) {
   if (!price || !stopLoss || stopLoss >= price) return null;
@@ -66,11 +63,11 @@ function evaluateRisk(sizing, levels, cfg) {
     );
   }
 
-  if (levels && levels.rr_ratio !== null) {
+  if (levels && levels.rr_neto !== null) {
     add(
       "riesgo_recompensa",
-      levels.rr_ratio >= cfg.MIN_RR - RR_EPS,
-      `R:R ${levels.rr_ratio.toFixed(2)} vs mínimo ${cfg.MIN_RR.toFixed(2)}`
+      levels.rr_neto >= cfg.MIN_RR,
+      `R:R neto de comisiones ${levels.rr_neto.toFixed(2)} vs mínimo ${cfg.MIN_RR.toFixed(2)}`
     );
   }
 

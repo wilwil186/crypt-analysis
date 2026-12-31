@@ -58,21 +58,21 @@ Razón: El sentimiento técnico es ligeramente negativo, pero el precio está ce
        media Bollinger y hay una posible reversión al alza.
 RSI 28.9 | EMA9 63132.3 / EMA21 63188.9 | MACD hist 1.22 | ATR 75.02
 Mood: Fear&Greed 28 (Fear) | noticias BTC -0.21 sobre 13 titulares
-Entrada ~$63,080.45  |  Stop Loss $62,967.92 (-0.18%)  |  Take Profit $63,249.24 (+0.27%)  |  R:R 1.50
+Entrada ~$63,080.45  |  Stop Loss $62,967.92 (-0.18%)  |  Take Profit $63,249.24 (+0.27%)  |  R:R 1.50 (neto 0.18)
 Tamaño sugerido: 0.003963 BTC (~$250.00)  |  riesgo máx $0.45 (0.0% de $1,000 de capital)  |  recortado al tope del 25%
-Risk gate: ✅ PASS
+Risk gate: 🛑 BLOCK
   ✓ tamaño_valido: 0.003963 BTC (~$250.00)
   ✓ monto_minimo: $250.00 vs mínimo $10.00
   ✓ tamaño_maximo: $250.00 vs máximo $250.00 (25% del capital)
   ✓ capital_suficiente: $250.00 vs capital $1,000.00
-  ✓ riesgo_recompensa: R:R 1.50 vs mínimo 1.50
+  ✗ riesgo_recompensa: R:R neto de comisiones 0.18 vs mínimo 1.00
   ✓ operaciones_del_dia: 0 señales BUY hoy vs máximo 5
 ```
 
 (Niveles y tamaño recalculados con los defaults actuales.) Arriesgar 1% del capital con un stop tan
-cercano exigiría ~5.6 veces el capital, así que el tamaño se recorta al tope del 25%. **Un `PASS` no
-descuenta comisiones**: acá el stop (-0.18%) es menor que el costo de ida y vuelta en Binance (~0.2%),
-ver [limitaciones conocidas](../CLAUDE.md).
+cercano exigiría ~5.6 veces el capital, así que el tamaño se recorta al tope del 25%. El gate
+bloquea por comisiones: el stop (-0.18%) es menor que el costo de ida y vuelta (~0.2%). Con los
+defaults hace falta un stop de al menos ~0.8% para pasar.
 
 ## App móvil (Android)
 
@@ -130,7 +130,8 @@ frecuencia, hay que bajar también el `INTERVAL` de las velas (con el costo de s
 | `RISK_PER_TRADE_PCT` | `0.01` | % del capital a arriesgar por operación (1%) |
 | `MAX_POSITION_PCT` | `0.25` | Tope de una posición como % del capital (25%) |
 | `MAX_TRADES_PER_DAY` | `5` | Máximo de señales `BUY` aceptadas por día (UTC) |
-| `MIN_RR` | `1.5` | Relación riesgo:recompensa mínima para pasar el risk gate |
+| `FEE_PCT` | `0.001` | Comisión por lado (0.1% = taker spot de Binance) |
+| `MIN_RR` | `1.0` | Relación riesgo:recompensa mínima, **neta de comisiones**, para pasar el risk gate |
 | `MIN_NOTIONAL_USD` | `10` | Monto mínimo de orden (equivalente al `MIN_TOTAL` del notebook) |
 
 ## Notas
