@@ -7,21 +7,29 @@ import os
 from datetime import datetime, timezone
 
 
-def size_position(price, stop_loss, capital_usd, risk_pct):
-    """unidades = (capital * riesgo%) / riesgo_por_unidad."""
+# Tolerancia para el redondeo de floats: con los defaults el R:R es justo MIN_RR.
+RR_EPS = 1e-9
+
+
+def size_position(price, stop_loss, capital_usd, risk_pct, max_position_pct=1.0):
+    """unidades = (capital * riesgo%) / riesgo_por_unidad, recortado al tope de
+    posición. Si se recorta, max_loss_usd baja: es la pérdida real en el stop."""
     if not price or not stop_loss or stop_loss >= price:
         return None
 
     risk_per_unit = price - stop_loss
-    max_loss_usd = capital_usd * risk_pct
-    units = max_loss_usd / risk_per_unit
-    notional_usd = units * price
+    wanted_usd = capital_usd * risk_pct / risk_per_unit * price
+    max_usd = capital_usd * min(max_position_pct, 1.0)
+    notional_usd = min(wanted_usd, max_usd)
+    units = notional_usd / price
+    max_loss_usd = units * risk_per_unit
 
     return {
         "units": units,
         "notional_usd": notional_usd,
         "max_loss_usd": max_loss_usd,
         "risk_per_unit": risk_per_unit,
+        "capped": wanted_usd > max_usd,
     }
 
 
@@ -90,7 +98,7 @@ def evaluate_risk(sizing, levels, log_path, cfg):
     if levels and levels.get("rr_ratio") is not None:
         add(
             "riesgo_recompensa",
-            levels["rr_ratio"] >= cfg.MIN_RR,
+            levels["rr_ratio"] >= cfg.MIN_RR - RR_EPS,
             f"R:R {levels['rr_ratio']:.2f} vs mínimo {cfg.MIN_RR:.2f}",
         )
 

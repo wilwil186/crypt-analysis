@@ -81,16 +81,19 @@ O copiá el `.apk` al teléfono por cualquier medio (cable, Drive, etc.) y abril
 a pedir permiso para "instalar apps de orígenes desconocidos" la primera vez, porque no está
 firmado para Play Store (es un build debug para uso personal).
 
-Abrí la app y tocá "Consultar señal" — no hace falta ninguna configuración previa. El ícono ⚙️
+Abrí la app, elegí la temporalidad en el menú (velas de 5 min, 15 min, 30 min o diarias; la
+pregunta cada vez que se abre) y tocá "Consultar señal" — no hace falta ninguna configuración previa. El ícono ⚙️
 solo deja ajustar el capital total y el % de riesgo por operación que usa el risk gate (por
 defecto $1000 y 1%, igual que `config.py`).
 
 ## Notas
 
 - Cada consulta tarda unos segundos (klines + Fear&Greed + 4 feeds RSS, todo desde el teléfono).
-  No tiene sentido pedirla más seguido que cada 5 minutos — una vela de 5m solo cierra cada 5
-  minutos, ver el `CLAUDE.md` del repo.
-- El checkbox "Auto-refrescar cada 5 min" solo refresca mientras la app está abierta en primer
+  No tiene sentido pedirla más seguido que la duración de la vela elegida, ver el `CLAUDE.md` del
+  repo.
+- Los pesos y umbrales del score son los mismos en todas las temporalidades: se pensaron para velas
+  de 5m y no están calibrados para 15m, 30m ni diarias.
+- El checkbox "Auto-refrescar" consulta una vez por vela (cada hora en la diaria) y solo refresca mientras la app está abierta en primer
   plano; no hay notificaciones push ni servicio en segundo plano.
 - Alguno de los 4 feeds RSS puede fallar o estar caído en un momento dado; `mood.js` sigue con
   los demás y no corta la consulta completa (igual que `mood_service.py`).

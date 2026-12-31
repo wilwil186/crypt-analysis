@@ -60,9 +60,10 @@ par para ver si el stop o el target suele tocar primero.
 
 ## Limitaciones conocidas (ver `../../CLAUDE.md`)
 
-- El SL/TP por defecto (1.5/2.0 × ATR14) puede quedar más ajustado que el
-  costo de ida y vuelta de las comisiones de Binance spot (~0.2%) — el risk
-  gate bloquea el tamaño resultante, pero no corrige el R:R neto de fees.
+- El SL/TP por defecto (1.5/2.25 × ATR14) puede quedar más ajustado que el
+  costo de ida y vuelta de las comisiones de Binance spot (~0.2%), y el
+  risk gate no lo detecta: recorta el tamaño al tope y puede dar `PASS`. Si el
+  SL está a menos de ~0.3%, avísalo aunque el gate diga `PASS`.
 - `CONFIANZA` del LLM es texto libre, no una probabilidad calibrada.
 - Una sola temporalidad (5m), sin confirmación de marco mayor.
 - `MAX_TRADES_PER_DAY` cuenta señales `BUY` emitidas, no operaciones

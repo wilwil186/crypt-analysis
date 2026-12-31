@@ -8,14 +8,28 @@ This repo holds three unrelated projects:
 
 1. **`crypto_analysis.ipynb`** (repo root) — a single Jupyter notebook that runs an end-to-end quantitative analysis of the top-20 crypto market and produces a **monthly DCA investment alert** — the only visible output. No app, no test suite, no package. Code, comments, and output are in Spanish; keep new code in Spanish to match. This is the primary project and the rest of this file (up to `ollama-trader/`, below) documents it.
 2. **`ollama-trader/`** — a separate full-stack MVP (FastAPI + React) that gets a local Ollama LLM to generate BUY/SELL/HOLD signals from Binance technical indicators. See [ollama-trader](#ollama-trader) below. It does not share code, data, or config with the notebook.
-3. **`btc-advisor/`** — a one-shot Python CLI script (`advise.py`), not a server or bot: on each run it analyses BTC/USDC on the latest closed 5-min candle plus market mood (Fear&Greed + news sentiment) and prints a BUY/SELL/HOLD verdict with confidence, reasoning, and (for BUY) code-computed stop-loss/take-profit levels. No dashboard, no HTML, no simulated portfolio — it's meant to be invoked repeatedly by Claude Code itself (e.g. on a ~5-min wakeup loop) and the output relayed to the user in chat as trading advice for a human to act on manually. See [btc-advisor](#btc-advisor) below.
+3. **`btc-advisor/`** — a one-shot Python CLI script (`advise.py`), not a server or bot: on each run it analyses BTC/USDC on 5-min candles plus market mood (Fear&Greed + news sentiment) and prints a BUY/SELL/HOLD verdict with confidence, reasoning, and (for BUY) code-computed stop-loss/take-profit levels. No dashboard, no HTML, no simulated portfolio — it's meant to be invoked repeatedly by Claude Code itself (e.g. on a ~5-min wakeup loop) and the output relayed to the user in chat as trading advice for a human to act on manually. See [btc-advisor](#btc-advisor) below.
+
+There is no test suite, linter or CI anywhere in the repo; verify changes by running the affected piece.
+Each Python project has its own venv: `venv/` (notebook), `btc-advisor/venv/`, `ollama-trader/backend/venv/`.
+
+`.claude/skills/` holds two project-specific skills (`btc-trader`, `btc-timemachine`) plus the vendored
+`trader-*` set from day-trader-skill. The `trader-*` skills are for **US equities (Alpaca/NYSE)** and
+have nothing to do with this repo's crypto pipelines; they keep their state in a `trader/` folder. For
+anything about BTC use the `btc-*` skills.
 
 ## Environment & running
 
 - Dependencies live in `venv/` (gitignored). Activate with `source venv/bin/activate`.
-- `talib` requires the native TA-Lib C library — **not** pip-installable alone. `install_talib.sh` builds it from source and installs: `numpy`, `pandas`, `plotly`, `mplfinance`, `yfinance`, `TA-Lib`, `prophet`, `scikit-learn`, `scipy`.
-- Additional pip installs required: `riskfolio-lib`, `hmmlearn`, `feedparser`, `vaderSentiment`.
-- Run the notebook **top-to-bottom**. Cells are stateful and order-dependent — never run a later cell in isolation.
+- `talib` requires the native TA-Lib C library — **not** pip-installable alone. `install_talib.sh` (uses `sudo apt-get`) builds it from source, then pip-installs `numpy`, `pandas`, `matplotlib`, `plotly`, `mplfinance`, `yfinance`, `TA-Lib` **system-wide** (`--break-system-packages`), not into `venv/`. The `test_talib.py` it mentions at the end does not exist.
+- Also required in the venv, not covered by the script (the README says otherwise): `prophet`, `scikit-learn`, `scipy`, `riskfolio-lib`, `hmmlearn`, `feedparser`, `vaderSentiment`, `jupyter`.
+- Run the notebook **top-to-bottom**. Cells are stateful and order-dependent — never run a later cell in isolation. Headless full run (~10 min):
+  ```bash
+  source venv/bin/activate
+  jupyter nbconvert --to notebook --execute --inplace crypto_analysis.ipynb
+  ```
+  Don't edit the file while this runs; nbconvert rewrites the whole notebook at the end.
+- **Editing the notebook**: with outputs it is ~5.7MB, too big for the Read tool (so NotebookEdit is out too). Edit it with a Python `json` script: find the cell by `id`, set `source` as `splitlines(keepends=True)`, and dump with `ensure_ascii=False, indent=1` plus a trailing newline to keep the git diff clean.
 - Live network calls at execution time: CoinGecko (`api.coingecko.com`) for the dynamic universe, Yahoo Finance (`yfinance`) for prices, Alternative.me (`api.alternative.me/fng`) for Fear & Greed, and 4 RSS feeds for news sentiment. All have `try/except` fallbacks to hardcoded defaults — preserve that pattern.
 
 ## Notebook architecture (64 cells)
@@ -52,7 +66,7 @@ Core investment engine. **All allocation previews here are silenced** (deleted o
 - **Deleted in reorg**: allocation donut, entry-zones table, DCA-vs-lump-sum sim, and the two big HTML "Plan DCA" cards. They duplicated the final recommendation.
 
 ### §14 Optimización + validación (silent engine) — id prefix `opt_cd*`
-`perf_stats`, conviction sleeve (BTC+ETH 30% fixed), regime/FNG adjustments. `opt_cd05` builds `final_w`/`conv_w`/`trend_w` (**display silenced**). Kept **visible as evidence**: risk metrics (`opt_cd02/03`) and the walk-forward backtest (`opt_cd07/08`, `weights_at(t, mode)` with modes `btc`/`equal`/`conviction`/`hrp`/`strategy`). These are validation, not recommendations.
+`perf_stats`, conviction sleeve (BTC+ETH, nominally 30%), regime/FNG adjustments. Weights are renormalised to 1 afterwards, so the effective conviction share is ~46% in NEUTRAL and 100% in BEAR (trend sleeve suspended). `opt_cd05` builds `final_w`/`conv_w`/`trend_w` (**display silenced**). Kept **visible as evidence**: risk metrics (`opt_cd02/03`) and the walk-forward backtest (`opt_cd07/08`, `weights_at(t, mode)` with modes `btc`/`equal`/`conviction`/`hrp`/`strategy`). These are validation, not recommendations. Note that mode `strategy` weights the trend sleeve by MOM26 and ignores HRP, `TOP_N`, regime, FNG and `ACCIÓN_FINAL`, so it does **not** validate the live allocation as built.
 
 ### §15 TU RECOMENDACIÓN DEL MES — THE PRODUCT — id prefix `al_cd*`, `nt_cd02`
 - **`al_cd02`** — `final_w2` (base plan weights = conviction + trend) and `sleeve_of(tk)`. **Silent** (the base allocation is an engine input, never shown).
@@ -88,6 +102,12 @@ Core investment engine. **All allocation previews here are silenced** (deleted o
 ```
 
 Rules 1–2 (sell signals) always override buy zones — no contradictions.
+
+**Known bug: rule 3 never fires.** In `monthly_alert()` the zone checks run EUFORIA → PULLBACK
+(`price <= sma30`) → OPORTUNIDAD (`price <= sma40*1.05`) → FUERA (`price < sma40`), and OPORTUNIDAD
+already covers everything below SMA40, so `⚫ FUERA` is unreachable. Assets that lost their long-term
+trend are labelled 🔵/🟢 (buy) instead of ⚫, and can enter `PLAN_TODO`. Fixing it means testing FUERA
+before the buy zones, which changes the recommendations; re-run the notebook afterwards.
 
 ## Key invariants
 
@@ -148,7 +168,8 @@ Or via Docker: `cp .env.example .env && docker compose up --build` (from `ollama
 
 `btc-advisor/advise.py` — a one-shot CLI script for BTC/USDC (`SYMBOL`, default `BTCUSDC`) on 5-minute
 candles. Run with `cd btc-advisor && source venv/bin/activate && python advise.py` (after
-`pip install -r requirements.txt`, Ollama running). Each invocation does one analysis and exits —
+`pip install -r requirements.txt`, Ollama running). Settings come from env vars / `.env`
+(`.env.example` lists only some of them; `config.py` is the full list). Each invocation does one analysis and exits —
 **there is no server, no dashboard, and no simulated portfolio.** It's designed to be called repeatedly
 by Claude Code (e.g. via a ~5-min `ScheduleWakeup` loop) and the printed advice relayed to the user in
 chat; the user acts on it manually. This is deliberately not a bot: the human stays in the loop on
@@ -159,9 +180,9 @@ every buy/sell decision.
 [jakeschincariol/day-trader-skill](https://github.com/jakeschincariol/day-trader-skill) (equities via
 Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (unchanged underneath),
 `btc-timemachine` wraps the new `btc-advisor/timemachine.py` Monte-Carlo bootstrap backtest. See
-`btc-advisor/LEGACY.md` for exactly what was ported, what was deliberately left out (the equities-only
-skills: scanner, news, entry/exit, broker, alerts, analyst, pelosi — none apply to a single 24/7 crypto
-pair), and a real hang bug this adaptation found and fixed in `mood_service.py` (see below).
+`btc-advisor/LEGACY.md` for what was ported and why, and for a real hang bug found and fixed in
+`mood_service.py` (see below). Its "NO se instaló" section means "not ported to BTC": the original
+`trader-*` skills are in fact vendored in `.claude/skills/`.
 
 - **Why 5 min is the floor, not a compute constraint**: a 5-min candle only closes every 5 minutes, so
   polling faster just re-analyses the same candle. Measured end-to-end latency (Binance fetch +
@@ -182,14 +203,19 @@ pair), and a real hang bug this adaptation found and fixed in `mood_service.py` 
   `services/signal_service.technical_score` (deterministic -100..+100: trend + momentum +
   Bollinger-position value) + `mood_adjustment` (-20..+20) → prompt sent to Ollama
   (`services/ollama_service.py`, same client pattern as `ollama-trader`) → parses
-  `SIGNAL:`/`CONFIANZA:`/`RAZON:`.
+  `SIGNAL:`/`CONFIANZA:`/`RAZON:`. **The LLM has the final word on the signal**: the score only
+  suggests a bias (logged as `score_bias`), so `signal` can differ from it, and from the Android app,
+  which uses the score directly. If Ollama fails or times out (90s; common on a cold model) the result
+  silently degrades to `HOLD` / 50% / "Sin análisis": that is a failure, not advice.
 - **`services/levels.compute_levels`** computes stop-loss/take-profit with code, never asks the LLM for
   price numbers (LLMs aren't reliable at numeric precision) — same principle as `oco_levels()` in the
   notebook. Only computed when `signal == "BUY"`: `stop_loss = price - ATR_SL_MULT*atr`,
-  `take_profit = price + ATR_TP_MULT*atr` (defaults 1.5/2.0), plus risk/reward % and R:R ratio.
+  `take_profit = price + ATR_TP_MULT*atr` (defaults 1.5/2.25), plus risk/reward % and R:R ratio.
 - **`services/risk.py`** — position sizing + PASS/BLOCK risk gate, same pattern as
   `trader-budget`/`trader-risk` in [jakeschincariol/day-trader-skill](https://github.com/jakeschincariol/day-trader-skill).
-  `size_position()`: `units = (CAPITAL_USD * RISK_PER_TRADE_PCT) / (price - stop_loss)`. `evaluate_risk()`
+  `size_position()`: `units = (CAPITAL_USD * RISK_PER_TRADE_PCT) / (price - stop_loss)`, capped at
+  `MAX_POSITION_PCT` of capital (then `capped` is true and `max_loss_usd` is the lower, real loss at the
+  stop). `evaluate_risk()`
   checks, independently: valid sizing, `MIN_NOTIONAL_USD`, `MAX_POSITION_PCT` of capital,
   `CAPITAL_USD` affordability, `MIN_RR`, and `MAX_TRADES_PER_DAY` (counts `BUY` signals already in
   `advice_log.jsonl` today, UTC — a proxy for "trades", since the script doesn't know which signals
@@ -229,22 +255,36 @@ pair), and a real hang bug this adaptation found and fixed in `mood_service.py` 
   desktop/CLI alternative if Ollama's richer natural-language reasoning is ever wanted again, but
   the Android app no longer uses or depends on it. Same disclaimers as the rest of btc-advisor
   apply: no orders are placed, nothing runs unattended, decisions stay manual.
+  The app asks for the candle timeframe on every launch (`TIMEFRAMES` in `www/js/config.js`: 5m, 15m,
+  30m, 1d; deliberately no default). This is app-only: `advise.py` stays at 5m. Score weights and
+  thresholds are the 5m ones in every timeframe, uncalibrated for the longer ones.
 - Every run appends one JSON record to `data/advice_log.jsonl` (gitignored) — full indicators, mood,
   score breakdown, signal, and levels — for history/backtesting later. No SQLite here, a flat log is
   enough for a stateless advisor.
 - No test suite in this subproject either.
 
-### Known limitations (from the first live test run, 2026-08-02, 5 cycles / ~15 min, BTC ranging <0.2%)
+- `python timemachine.py [--entry N --stop N --target N] [--json]`; without levels it uses the current
+  hypothetical BUY levels. Android build: `npm install && npx cap sync android && cd android &&
+  ./gradlew assembleDebug` from `mobile-app/` (JDK 17+, Android SDK). Edit `www/`, never the copy under
+  `android/app/src/main/assets/`.
+- **Logic is duplicated in Python and JS.** Changes to indicators, score, levels, risk gate, mood or
+  defaults in `services/` / `config.py` must be mirrored in `mobile-app/www/js/`.
 
-- **`ATR_SL_MULT`/`ATR_TP_MULT` defaults (1.5/2.0) can produce a stop tighter than round-trip trading
+### Known limitations (most from the first live test run, 2026-08-02, 5 cycles / ~15 min, BTC ranging <0.2%)
+
+- **R:R is constant, `ATR_TP_MULT / ATR_SL_MULT`, and the defaults give exactly `MIN_RR`** (2.25/1.5 =
+  1.5, hence `RR_EPS` in the gate). Lowering TP, widening SL or raising `MIN_RR` alone makes every BUY
+  `BLOCK`, as the original 2.0 did. Same in the Android app.
+- **The last candle is still open.** Binance returns the in-progress candle last and both `advise.py`
+  and the app use it unfiltered as price and indicator input, so results can change within a candle.
+
+- **`ATR_SL_MULT`/`ATR_TP_MULT` defaults (1.5/2.25) can produce a stop tighter than round-trip trading
   cost.** Observed: ATR14 ~70-90 on BTC ~$63k → SL ~-0.18%. Binance spot taker fee alone is 0.1% each
   way (~0.2% round trip), so a real fill could get eaten by fees/slippage before price genuinely
   reverses, and the reported R:R (gross) overstates the real edge. Before sizing a real trade off these
   levels, treat sub-~0.3% SL/TP bands with suspicion — widening the multipliers or fee-adjusting the
-  reported R:R is the fix, not yet implemented. The risk gate (`services/risk.py`) partially masks the
-  symptom — a tight SL forces an oversized position to risk `RISK_PER_TRADE_PCT`, which the
-  `tamaño_maximo`/`capital_suficiente` checks then correctly `BLOCK` — but it doesn't fix the
-  underlying fee-adjusted-R:R problem.
+  reported R:R is the fix, not yet implemented. **The risk gate does not catch this**: position size is
+  capped at `MAX_POSITION_PCT` instead of blocked, so a BUY with a fee-eaten stop can show `PASS`.
 - **No daily realized-loss limit.** `MAX_TRADES_PER_DAY` in `services/risk.py` counts `BUY` signals
   emitted, not trades actually taken or their outcome — a true daily-loss circuit breaker needs outcome
   tracking (next bullet) first.

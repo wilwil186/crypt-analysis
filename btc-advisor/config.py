@@ -24,7 +24,7 @@ class Config:
     SELL_TH = float(os.getenv("SELL_TH", -25))
 
     ATR_SL_MULT = float(os.getenv("ATR_SL_MULT", 1.5))
-    ATR_TP_MULT = float(os.getenv("ATR_TP_MULT", 2.0))
+    ATR_TP_MULT = float(os.getenv("ATR_TP_MULT", 2.25))
 
     MOOD_REFRESH_SECONDS = int(os.getenv("MOOD_REFRESH_SECONDS", 1800))
 

@@ -30,7 +30,8 @@ def run():
     sizing = None
     risk_gate = None
     if levels:
-        sizing = size_position(price, levels["stop_loss"], Config.CAPITAL_USD, Config.RISK_PER_TRADE_PCT)
+        sizing = size_position(price, levels["stop_loss"], Config.CAPITAL_USD,
+                               Config.RISK_PER_TRADE_PCT, Config.MAX_POSITION_PCT)
         risk_gate = evaluate_risk(sizing, levels, Config.LOG_PATH, Config)
 
     record = {
@@ -86,8 +87,9 @@ def print_report(r):
         if sz:
             print(
                 f"Tamaño sugerido: {sz['units']:.6f} BTC (~${sz['notional_usd']:,.2f})  |  "
-                f"riesgo máx ${sz['max_loss_usd']:,.2f} ({Config.RISK_PER_TRADE_PCT * 100:.1f}% de "
+                f"riesgo máx ${sz['max_loss_usd']:,.2f} ({sz['max_loss_usd'] / Config.CAPITAL_USD * 100:.1f}% de "
                 f"${Config.CAPITAL_USD:,.0f} de capital)"
+                + (f"  |  recortado al tope del {Config.MAX_POSITION_PCT * 100:.0f}%" if sz["capped"] else "")
             )
 
         gate = r["risk_gate"]

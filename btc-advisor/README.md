@@ -58,20 +58,21 @@ Razón: El sentimiento técnico es ligeramente negativo, pero el precio está ce
        media Bollinger y hay una posible reversión al alza.
 RSI 28.9 | EMA9 63132.3 / EMA21 63188.9 | MACD hist 1.22 | ATR 75.02
 Mood: Fear&Greed 28 (Fear) | noticias BTC -0.21 sobre 13 titulares
-Entrada ~$63,080.45  |  Stop Loss $62,967.92 (-0.18%)  |  Take Profit $63,230.49 (+0.24%)  |  R:R 1.33
-Tamaño sugerido: 0.088670 BTC (~$5,593.24)  |  riesgo máx $10.00 (1.0% de $1,000 de capital)
-Risk gate: 🛑 BLOCK
-  ✓ tamaño_valido: 0.088670 BTC (~$5,593.24)
-  ✓ monto_minimo: $5,593.24 vs mínimo $10.00
-  ✗ tamaño_maximo: $5,593.24 vs máximo $250.00 (25% del capital)
-  ✗ capital_suficiente: $5,593.24 vs capital $1,000.00
-  ✓ riesgo_recompensa: R:R 1.33 vs mínimo 1.50
+Entrada ~$63,080.45  |  Stop Loss $62,967.92 (-0.18%)  |  Take Profit $63,249.24 (+0.27%)  |  R:R 1.50
+Tamaño sugerido: 0.003963 BTC (~$250.00)  |  riesgo máx $0.45 (0.0% de $1,000 de capital)  |  recortado al tope del 25%
+Risk gate: ✅ PASS
+  ✓ tamaño_valido: 0.003963 BTC (~$250.00)
+  ✓ monto_minimo: $250.00 vs mínimo $10.00
+  ✓ tamaño_maximo: $250.00 vs máximo $250.00 (25% del capital)
+  ✓ capital_suficiente: $250.00 vs capital $1,000.00
+  ✓ riesgo_recompensa: R:R 1.50 vs mínimo 1.50
   ✓ operaciones_del_dia: 0 señales BUY hoy vs máximo 5
 ```
 
-Este caso real muestra por qué el gate importa: el stop a 1.5×ATR está tan cerca del precio (-0.18%,
-ver [limitaciones conocidas](../CLAUDE.md)) que arriesgar solo 1% del capital exige una posición de
-~5.6 veces el capital total — el gate bloquea la señal en vez de sugerir una orden imposible.
+(Niveles y tamaño recalculados con los defaults actuales.) Arriesgar 1% del capital con un stop tan
+cercano exigiría ~5.6 veces el capital, así que el tamaño se recorta al tope del 25%. **Un `PASS` no
+descuenta comisiones**: acá el stop (-0.18%) es menor que el costo de ida y vuelta en Binance (~0.2%),
+ver [limitaciones conocidas](../CLAUDE.md).
 
 ## App móvil (Android)
 
@@ -122,7 +123,7 @@ frecuencia, hay que bajar también el `INTERVAL` de las velas (con el costo de s
 |---|---|---|
 | `SYMBOL` | `BTCUSDC` | Par de Binance a analizar |
 | `BUY_TH` / `SELL_TH` | `25` / `-25` | Umbrales del score técnico+mood para el sesgo sugerido a Ollama |
-| `ATR_SL_MULT` / `ATR_TP_MULT` | `1.5` / `2.0` | Multiplicadores de ATR14 para stop-loss / take-profit |
+| `ATR_SL_MULT` / `ATR_TP_MULT` | `1.5` / `2.25` | Multiplicadores de ATR14 para stop-loss / take-profit |
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Modelo local usado para el veredicto |
 | `MOOD_REFRESH_SECONDS` | `1800` | Cada cuánto se re-consulta Fear&Greed + noticias |
 | `CAPITAL_USD` | `1000` | Capital total asumido, para dimensionar posiciones |

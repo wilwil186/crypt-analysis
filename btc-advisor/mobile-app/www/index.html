@@ -28,9 +28,15 @@
 </section>
 
 <main>
-  <button id="refresh-btn">Consultar señal</button>
+  <label for="timeframe">¿En qué temporalidad querés el análisis?</label>
+  <select id="timeframe">
+    <option value="" selected disabled>Elegí la temporalidad…</option>
+  </select>
+
+  <button id="refresh-btn" disabled>Consultar señal</button>
   <label class="auto-refresh">
-    <input type="checkbox" id="auto-refresh"> Auto-refrescar cada 5 min (con la app abierta)
+    <input type="checkbox" id="auto-refresh" disabled>
+    <span id="auto-refresh-label">Auto-refrescar (con la app abierta)</span>
   </label>
 
   <div id="status" class="hint"></div>

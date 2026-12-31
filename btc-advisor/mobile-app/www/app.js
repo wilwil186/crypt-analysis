@@ -22,7 +22,7 @@ function renderResult(r) {
   badge.textContent = `${r.signal} (${r.confidence}%)`;
   badge.className = "badge " + r.signal;
 
-  el("price-line").textContent = `${r.symbol}  ${fmtUsd(r.price)}`;
+  el("price-line").textContent = `${r.symbol}  ${fmtUsd(r.price)} · velas: ${TIMEFRAMES[r.interval].label}`;
   el("reasoning").textContent = r.reasoning;
 
   el("s-tech").textContent = r.technical_score.toFixed(1);
@@ -47,7 +47,8 @@ function renderResult(r) {
     const sz = r.sizing;
     el("sizing-line").textContent = sz
       ? `Tamaño sugerido: ${sz.units.toFixed(6)} BTC (~${fmtUsd(sz.notional_usd)}) · ` +
-        `riesgo máx ${fmtUsd(sz.max_loss_usd)}`
+        `riesgo máx ${fmtUsd(sz.max_loss_usd)}` +
+        (sz.capped ? " · recortado al tope por posición" : "")
       : "";
 
     const gate = r.risk_gate;
@@ -73,11 +74,17 @@ function renderResult(r) {
 }
 
 async function fetchSignal() {
+  const interval = el("timeframe").value;
+  if (!interval) {
+    setStatus("Primero elegí la temporalidad.");
+    return;
+  }
   setStatus("Consultando Binance + Fear&Greed + noticias… puede tardar unos segundos.");
   el("refresh-btn").disabled = true;
+  el("timeframe").disabled = true;
 
   try {
-    const cfg = getConfig();
+    const cfg = { ...getConfig(), INTERVAL: interval };
     const ohlc = await getOhlc(cfg);
     const price = ohlc.closes[ohlc.closes.length - 1];
     const ind = computeAll(ohlc.highs, ohlc.lows, ohlc.closes);
@@ -89,7 +96,7 @@ async function fetchSignal() {
     let sizing = null;
     let riskGate = null;
     if (levels) {
-      sizing = sizePosition(price, levels.stop_loss, cfg.CAPITAL_USD, cfg.RISK_PER_TRADE_PCT);
+      sizing = sizePosition(price, levels.stop_loss, cfg.CAPITAL_USD, cfg.RISK_PER_TRADE_PCT, cfg.MAX_POSITION_PCT);
       riskGate = evaluateRisk(sizing, levels, cfg);
     }
 
@@ -98,6 +105,7 @@ async function fetchSignal() {
 
     renderResult({
       symbol: cfg.SYMBOL,
+      interval,
       price,
       timestamp,
       mood,
@@ -112,6 +120,7 @@ async function fetchSignal() {
     setStatus(`No se pudo obtener la señal (${err.message}). Revisá tu conexión a internet.`);
   } finally {
     el("refresh-btn").disabled = false;
+    el("timeframe").disabled = false;
   }
 }
 
@@ -119,7 +128,27 @@ let autoTimer = null;
 function toggleAutoRefresh(on) {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
-  if (on) autoTimer = setInterval(fetchSignal, 5 * 60 * 1000);
+  const tf = TIMEFRAMES[el("timeframe").value];
+  if (on && tf) autoTimer = setInterval(fetchSignal, tf.refreshMin * 60 * 1000);
+}
+
+// Sin temporalidad por defecto a propósito: la app la pregunta cada vez que se abre.
+function fillTimeframes() {
+  Object.entries(TIMEFRAMES).forEach(([value, tf]) => {
+    el("timeframe").appendChild(new Option(tf.label, value));
+  });
+}
+
+function onTimeframeChange() {
+  const tf = TIMEFRAMES[el("timeframe").value];
+  el("refresh-btn").disabled = false;
+  el("auto-refresh").disabled = false;
+  el("auto-refresh-label").textContent =
+    `Auto-refrescar cada ${tf.refreshMin} min (con la app abierta)`;
+  // El resultado en pantalla era de otra temporalidad: se oculta para no confundir.
+  el("result").classList.add("hidden");
+  setStatus("");
+  toggleAutoRefresh(el("auto-refresh").checked);
 }
 
 function openSettings() {
@@ -142,7 +171,9 @@ el("save-settings").addEventListener("click", () => {
     RISK_PER_TRADE_PCT: Number.isFinite(riskPct) && riskPct > 0 ? riskPct / 100 : DEFAULT_CONFIG.RISK_PER_TRADE_PCT,
   });
   closeSettings();
-  setStatus("Ajustes guardados. Tocá \"Consultar señal\".");
+  setStatus("Ajustes guardados. Elegí la temporalidad y tocá \"Consultar señal\".");
 });
+fillTimeframes();
+el("timeframe").addEventListener("change", onTimeframeChange);
 el("refresh-btn").addEventListener("click", fetchSignal);
 el("auto-refresh").addEventListener("change", (e) => toggleAutoRefresh(e.target.checked));
