@@ -1,10 +1,4 @@
-const STORAGE_KEY = "btc-advisor.backendUrl";
-
 const el = (id) => document.getElementById(id);
-
-function getBackendUrl() {
-  return (localStorage.getItem(STORAGE_KEY) || "").replace(/\/+$/, "");
-}
 
 function setStatus(msg) {
   el("status").textContent = msg;
@@ -36,7 +30,7 @@ function renderResult(r) {
   el("s-total").textContent = `${r.total_score.toFixed(1)} (${r.score_bias})`;
 
   const m = r.mood;
-  const tag = r.mood_refreshed ? " [recién actualizado]" : "";
+  const tag = r.mood_refreshed ? " [recién actualizado]" : " [en caché]";
   el("mood-line").textContent =
     `Fear & Greed ${m.fng_value} (${m.fng_label}) · noticias BTC ${m.news_score.toFixed(2)} ` +
     `sobre ${m.news_n} titulares${tag}`;
@@ -79,27 +73,43 @@ function renderResult(r) {
 }
 
 async function fetchSignal() {
-  const backend = getBackendUrl();
-  if (!backend) {
-    setStatus("Configurá primero la URL del backend (⚙️ arriba a la derecha).");
-    openSettings();
-    return;
-  }
-
-  setStatus("Consultando señal… puede tardar hasta ~45s (indicadores + mood + Ollama).");
+  setStatus("Consultando Binance + Fear&Greed + noticias… puede tardar unos segundos.");
   el("refresh-btn").disabled = true;
 
   try {
-    const res = await fetch(`${backend}/api/signal`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    renderResult(data);
+    const cfg = getConfig();
+    const ohlc = await getOhlc(cfg);
+    const price = ohlc.closes[ohlc.closes.length - 1];
+    const ind = computeAll(ohlc.highs, ohlc.lows, ohlc.closes);
+    const { mood, refreshed } = await getMood(cfg.MOOD_REFRESH_SECONDS);
+
+    const result = decide(price, ind, mood, cfg);
+    const levels = computeLevels(result.signal, price, ind.atr, cfg.ATR_SL_MULT, cfg.ATR_TP_MULT);
+
+    let sizing = null;
+    let riskGate = null;
+    if (levels) {
+      sizing = sizePosition(price, levels.stop_loss, cfg.CAPITAL_USD, cfg.RISK_PER_TRADE_PCT);
+      riskGate = evaluateRisk(sizing, levels, cfg);
+    }
+
+    const timestamp = new Date().toISOString();
+    logSignal(result.signal, timestamp);
+
+    renderResult({
+      symbol: cfg.SYMBOL,
+      price,
+      timestamp,
+      mood,
+      mood_refreshed: refreshed,
+      ...result,
+      levels,
+      sizing,
+      risk_gate: riskGate,
+    });
     setStatus("");
   } catch (err) {
-    setStatus(
-      `No se pudo conectar al backend (${err.message}). Verificá que uvicorn esté corriendo ` +
-        `y que el teléfono esté en la misma red Wi-Fi que la computadora.`
-    );
+    setStatus(`No se pudo obtener la señal (${err.message}). Revisá tu conexión a internet.`);
   } finally {
     el("refresh-btn").disabled = false;
   }
@@ -109,13 +119,13 @@ let autoTimer = null;
 function toggleAutoRefresh(on) {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
-  if (on) {
-    autoTimer = setInterval(fetchSignal, 5 * 60 * 1000);
-  }
+  if (on) autoTimer = setInterval(fetchSignal, 5 * 60 * 1000);
 }
 
 function openSettings() {
-  el("backend-url").value = getBackendUrl();
+  const cfg = getConfig();
+  el("capital-usd").value = cfg.CAPITAL_USD;
+  el("risk-pct").value = cfg.RISK_PER_TRADE_PCT * 100;
   el("settings").classList.remove("hidden");
 }
 function closeSettings() {
@@ -125,12 +135,14 @@ function closeSettings() {
 el("settings-btn").addEventListener("click", openSettings);
 el("close-settings").addEventListener("click", closeSettings);
 el("save-settings").addEventListener("click", () => {
-  const val = el("backend-url").value.trim();
-  localStorage.setItem(STORAGE_KEY, val);
+  const capital = parseFloat(el("capital-usd").value);
+  const riskPct = parseFloat(el("risk-pct").value);
+  saveConfig({
+    CAPITAL_USD: Number.isFinite(capital) && capital > 0 ? capital : DEFAULT_CONFIG.CAPITAL_USD,
+    RISK_PER_TRADE_PCT: Number.isFinite(riskPct) && riskPct > 0 ? riskPct / 100 : DEFAULT_CONFIG.RISK_PER_TRADE_PCT,
+  });
   closeSettings();
-  setStatus(val ? "URL guardada. Tocá \"Consultar señal\"." : "");
+  setStatus("Ajustes guardados. Tocá \"Consultar señal\".");
 });
 el("refresh-btn").addEventListener("click", fetchSignal);
 el("auto-refresh").addEventListener("change", (e) => toggleAutoRefresh(e.target.checked));
-
-if (!getBackendUrl()) openSettings();

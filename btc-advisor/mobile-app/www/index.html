@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>btc-advisor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>btc-advisor <span id="symbol-tag"></span></h1>
+  <button id="settings-btn" aria-label="Configuración">⚙️</button>
+</header>
+
+<section id="settings" class="card hidden">
+  <label for="capital-usd">Capital total (USD)</label>
+  <input id="capital-usd" type="number" min="1" step="1">
+
+  <label for="risk-pct">Riesgo por operación (%)</label>
+  <input id="risk-pct" type="number" min="0.1" step="0.1">
+
+  <div class="row">
+    <button id="save-settings">Guardar</button>
+    <button id="close-settings" class="secondary">Cerrar</button>
+  </div>
+  <p class="hint">Solo se usan para calcular el tamaño de posición sugerido y el risk gate.
+  Todo lo demás corre en el teléfono, sin servidor ni computadora.</p>
+</section>
+
+<main>
+  <button id="refresh-btn">Consultar señal</button>
+  <label class="auto-refresh">
+    <input type="checkbox" id="auto-refresh"> Auto-refrescar cada 5 min (con la app abierta)
+  </label>
+
+  <div id="status" class="hint"></div>
+
+  <div id="result" class="hidden">
+    <div id="badge" class="badge">—</div>
+    <div id="price-line" class="price-line"></div>
+    <p id="reasoning"></p>
+
+    <div class="grid">
+      <div class="stat"><span>Score técnico</span><strong id="s-tech"></strong></div>
+      <div class="stat"><span>Ajuste sentimiento</span><strong id="s-mood"></strong></div>
+      <div class="stat"><span>Score total</span><strong id="s-total"></strong></div>
+    </div>
+
+    <h3>Mood de mercado</h3>
+    <p id="mood-line"></p>
+
+    <div id="levels-block" class="hidden">
+      <h3>Niveles (señal BUY)</h3>
+      <div class="grid">
+        <div class="stat"><span>Entrada</span><strong id="lv-entry"></strong></div>
+        <div class="stat"><span>Stop Loss</span><strong id="lv-sl"></strong></div>
+        <div class="stat"><span>Take Profit</span><strong id="lv-tp"></strong></div>
+        <div class="stat"><span>R:R</span><strong id="lv-rr"></strong></div>
+      </div>
+      <p id="sizing-line"></p>
+      <h3>Risk gate <span id="gate-status"></span></h3>
+      <ul id="gate-checks"></ul>
+    </div>
+
+    <p class="timestamp" id="timestamp"></p>
+  </div>
+</main>
+
+<footer>
+  <p>Todo corre en el teléfono (sin backend, sin LLM). No es asesoría financiera.
+  No coloca órdenes — vos decidís y ejecutás manualmente.</p>
+</footer>
+
+<script src="vendor/vader-shim.js"></script>
+<script src="vendor/vaderSentiment.bundle.js"></script>
+<script>window.SentimentIntensityAnalyzer = exports.SentimentIntensityAnalyzer;</script>
+
+<script src="js/http.js"></script>
+<script src="js/config.js"></script>
+<script src="js/binance.js"></script>
+<script src="js/indicators.js"></script>
+<script src="js/mood.js"></script>
+<script src="js/signal.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/risk.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

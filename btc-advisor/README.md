@@ -75,11 +75,17 @@ ver [limitaciones conocidas](../CLAUDE.md)) que arriesgar solo 1% del capital ex
 
 ## App móvil (Android)
 
-`mobile-app/` — WebView Android que muestra la misma señal sin pasar por Claude Code. Habla por
-HTTP, en la red local, con `api_server.py` (FastAPI, nuevo wrapper de una sola ruta sobre
-`advise.run()`: `GET /api/signal`). Ver [`mobile-app/README.md`](mobile-app/README.md) para
-levantar el backend, compilar el `.apk` e instalarlo en el teléfono — el `.apk` no se commitea,
-solo el proyecto.
+`mobile-app/` — app Android **standalone**, sin backend ni computadora: corre en el teléfono,
+llamando directo a Binance/Fear&Greed/RSS desde el propio dispositivo y calculando indicadores +
+score + niveles + risk gate en JavaScript (mismas fórmulas que las de arriba, verificadas número
+por número contra la versión Python). No usa Ollama — el veredicto sale del score
+determinístico, con una explicación por plantilla en vez de una respuesta de LLM. Ver
+[`mobile-app/README.md`](mobile-app/README.md) para compilar el `.apk` e instalarlo en el
+teléfono.
+
+`api_server.py` (FastAPI, wrapper de una sola ruta sobre `advise.run()`: `GET /api/signal`) sigue
+existiendo como alternativa de escritorio si alguna vez se quiere volver a usar Ollama desde un
+cliente HTTP — pero la app Android ya no lo usa.
 
 ## Time Machine (`timemachine.py`)
 

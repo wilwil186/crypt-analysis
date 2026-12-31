@@ -4,4 +4,6 @@ __pycache__/
 *.pyo
 .env
 *.html
+# Excepción: no es un reporte generado, es la página fuente de la app Android.
+!btc-advisor/mobile-app/www/index.html
 .ipynb_checkpoints/

@@ -207,17 +207,28 @@ pair), and a real hang bug this adaptation found and fixed in `mood_service.py` 
   original, does **not** replay the exact historical rule session-by-session (there's no session to
   replay it on) — bootstrap-only. Directly answers the "No outcome tracking yet" known limitation below,
   for a hypothetical entry — it is not a trade-outcome log of trades actually taken.
-- **`btc-advisor/api_server.py`** + **`btc-advisor/mobile-app/`** — an optional Android WebView
-  client, for seeing the signal on a phone without going through Claude Code. `api_server.py` is a
-  one-route FastAPI wrapper (`GET /api/signal` → `advise.run()`, `GET /api/health`) with CORS open
-  to any origin; run it with `uvicorn api_server:app --host 0.0.0.0 --port 8787` so a phone on the
-  same LAN can reach it. `mobile-app/` is a Capacitor project (`www/` is plain HTML/CSS/JS, no
-  build step) wrapping that HTTP call in a WebView; its `AndroidManifest.xml` sets
-  `usesCleartextTraffic="true"` because the backend is plain HTTP on a LAN, not HTTPS. See
-  `mobile-app/README.md` for building and installing the `.apk` — **the compiled `.apk` is
-  gitignored and never committed**, only the Capacitor/Android project source. Same disclaimers as
-  the rest of btc-advisor apply: no orders are placed, nothing runs unattended, the phone app is
-  just a second screen for the same manual-decision tool.
+- **`btc-advisor/mobile-app/`** — a **standalone** Android app: no backend, no computer, no
+  Ollama. It's a Capacitor project (`www/` is plain HTML/CSS/JS, no build step) whose WebView
+  calls Binance/Alternative.me/4 news RSS feeds directly from the phone over HTTPS (via the
+  native `CapacitorHttp` core plugin, enabled in `capacitor.config.json`, which bypasses CORS by
+  making the request outside the WebView) and ports the whole pipeline to JavaScript:
+  `www/js/indicators.js` (EMA/RSI/MACD/Bollinger/ATR, same formulas as `services/indicators.py`),
+  `www/js/mood.js` (Fear&Greed + VADER sentiment over the same 4 feeds as `mood_service.py`,
+  cached in `localStorage` with the same TTL), `www/js/signal.js` (same deterministic score as
+  `signal_service.py` — **no LLM call**: the verdict and its reasoning come straight from the
+  score via a text template, since the LLM's `CONFIANZA` was never a calibrated probability
+  anyway), and `www/js/levels.js`/`risk.js` (same ATR levels and PASS/BLOCK risk gate as
+  `levels.py`/`risk.py`, with "trades today" counted from a `localStorage` log instead of
+  `data/advice_log.jsonl`). The VADER analyzer is `www/vendor/vaderSentiment.bundle.js` (the
+  `vader-sentiment` npm package's bundle, lexicon included, no extra network call). Every ported
+  formula was checked number-for-number against its Python counterpart before this was written
+  up. See `mobile-app/README.md` for building and installing the `.apk`. **`btc-advisor.apk`** (a
+  built debug APK) is committed at the repo root, ready to install via `adb install` — unusual for
+  a binary, but requested explicitly; a rebuild must replace it with a new commit, it won't update
+  itself. `btc-advisor/api_server.py` (FastAPI wrapper over `advise.run()`) still exists as a
+  desktop/CLI alternative if Ollama's richer natural-language reasoning is ever wanted again, but
+  the Android app no longer uses or depends on it. Same disclaimers as the rest of btc-advisor
+  apply: no orders are placed, nothing runs unattended, decisions stay manual.
 - Every run appends one JSON record to `data/advice_log.jsonl` (gitignored) — full indicators, mood,
   score breakdown, signal, and levels — for history/backtesting later. No SQLite here, a flat log is
   enough for a stateless advisor.
