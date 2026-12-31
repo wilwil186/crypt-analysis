@@ -1,0 +1,9 @@
+{
+  "appId": "com.btcadvisor.app",
+  "appName": "btc-advisor",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}

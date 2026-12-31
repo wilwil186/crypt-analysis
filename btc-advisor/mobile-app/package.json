@@ -1,0 +1,17 @@
+{
+  "name": "btc-advisor-mobile",
+  "version": "1.0.0",
+  "description": "WebView Android para btc-advisor (consume api_server.py en la red local).",
+  "private": true,
+  "scripts": {
+    "sync": "cap sync android",
+    "build:apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

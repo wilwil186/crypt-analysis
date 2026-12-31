@@ -1,0 +1,17 @@
+node_modules/
+
+# Artefactos de build de Android — se regeneran con `npx cap sync android` + gradle.
+# No se commitea el .apk/.aab compilado: ver README de este proyecto.
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/app/release/
+android/app/debug/
+*.apk
+*.aab
+
+# Assets web copiados por `cap sync` — la fuente real vive en www/.
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json

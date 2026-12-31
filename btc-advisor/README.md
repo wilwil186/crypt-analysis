@@ -73,6 +73,14 @@ Este caso real muestra por qué el gate importa: el stop a 1.5×ATR está tan ce
 ver [limitaciones conocidas](../CLAUDE.md)) que arriesgar solo 1% del capital exige una posición de
 ~5.6 veces el capital total — el gate bloquea la señal en vez de sugerir una orden imposible.
 
+## App móvil (Android)
+
+`mobile-app/` — WebView Android que muestra la misma señal sin pasar por Claude Code. Habla por
+HTTP, en la red local, con `api_server.py` (FastAPI, nuevo wrapper de una sola ruta sobre
+`advise.run()`: `GET /api/signal`). Ver [`mobile-app/README.md`](mobile-app/README.md) para
+levantar el backend, compilar el `.apk` e instalarlo en el teléfono — el `.apk` no se commitea,
+solo el proyecto.
+
 ## Time Machine (`timemachine.py`)
 
 Antes de tratar una señal `BUY` como algo más que una idea: remuestrea (bootstrap) las propias velas
