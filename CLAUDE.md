@@ -10,6 +10,13 @@ This repo holds three unrelated projects:
 2. **`ollama-trader/`** — a separate full-stack MVP (FastAPI + React) that gets a local Ollama LLM to generate BUY/SELL/HOLD signals from Binance technical indicators. See [ollama-trader](#ollama-trader) below. It does not share code, data, or config with the notebook.
 3. **`btc-advisor/`** — a one-shot Python CLI script (`advise.py`), not a server or bot: on each run it analyses BTC/USDC on 5-min candles plus market mood (Fear&Greed + news sentiment) and prints a BUY/SELL/HOLD verdict with confidence, reasoning, and (for BUY) code-computed stop-loss/take-profit levels. No dashboard, no HTML, no simulated portfolio — it's meant to be invoked repeatedly by Claude Code itself (e.g. on a ~5-min wakeup loop) and the output relayed to the user in chat as trading advice for a human to act on manually. See [btc-advisor](#btc-advisor) below.
 
+**"La página web" means <https://wilwil186.github.io/btc-advisor/>.** When the user asks to update "la
+página web" / "la web", that is the page they mean, not a local server. It lives in another repo,
+`~/Documentos/wilwil186.github.io` (folder `btc-advisor/`), and GitHub Pages publishes its `main` branch.
+It is a port of `btc-advisor/mobile-app/www/`, not a copy: keep its own header (donate button, APK link),
+disclaimer, footer, web styles, and `mood.js`/`http.js`/`signal.js` (no news, because of CORS). After
+changing any JS or CSS, change the `?v=` in its `index.html`, and check the live page after pushing.
+
 There is no test suite, linter or CI anywhere in the repo; verify changes by running the affected piece.
 Each Python project has its own venv: `venv/` (notebook), `btc-advisor/venv/`, `ollama-trader/backend/venv/`.
 
@@ -203,7 +210,7 @@ Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (
   (`services/ollama_service.py`, same client pattern as `ollama-trader`) → parses
   `SIGNAL:`/`CONFIANZA:`/`RAZON:`. **The LLM has the final word on the signal**: the score only
   suggests a bias (logged as `score_bias`), so `signal` can differ from it, and from the Android app,
-  which uses the score directly. If Ollama fails or times out (90s; common on a cold model) the result
+  which asks a different model. If Ollama fails or times out (90s; common on a cold model) the result
   silently degrades to `HOLD` / 50% / "Sin análisis": that is a failure, not advice.
 - **`services/levels.compute_levels`** computes stop-loss/take-profit with code, never asks the LLM for
   price numbers (LLMs aren't reliable at numeric precision) — same principle as `oco_levels()` in the
@@ -232,16 +239,18 @@ Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (
   replay it on) — bootstrap-only. Directly answers the "No outcome tracking yet" known limitation below,
   for a hypothetical entry — it is not a trade-outcome log of trades actually taken.
 - **`btc-advisor/mobile-app/`** — a **standalone** Android app: no backend, no computer, no
-  Ollama. It's a Capacitor project (`www/` is plain HTML/CSS/JS, no build step) whose WebView
+  Ollama, no API key. It's a Capacitor project (`www/` is plain HTML/CSS/JS, no build step) whose WebView
   calls Binance/Alternative.me/4 news RSS feeds directly from the phone over HTTPS (via the
   native `CapacitorHttp` core plugin, enabled in `capacitor.config.json`, which bypasses CORS by
   making the request outside the WebView) and ports the whole pipeline to JavaScript:
   `www/js/indicators.js` (EMA/RSI/MACD/Bollinger/ATR, same formulas as `services/indicators.py`),
   `www/js/mood.js` (Fear&Greed + VADER sentiment over the same 4 feeds as `mood_service.py`,
   cached in `localStorage` with the same TTL), `www/js/signal.js` (same deterministic score as
-  `signal_service.py` — **no LLM call**: the verdict and its reasoning come straight from the
-  score via a text template, since the LLM's `CONFIANZA` was never a calibrated probability
-  anyway), and `www/js/levels.js`/`risk.js` (same ATR levels and PASS/BLOCK risk gate as
+  `signal_service.py`), `www/js/llm.js` (verdict and free-form questions from **Qwen on OVHcloud's
+  anonymous tier**, as in the user's TutorIA project: 2 requests/minute per IP and 1000 characters
+  per request, so prompts must stay short; the LLM has the final word on the signal, and on failure
+  the app falls back to the score and says so), `www/js/timemachine.js` (port of `timemachine.py`,
+  generalised to every timeframe; different RNG, so percentages match only up to sampling noise), and `www/js/levels.js`/`risk.js` (same ATR levels and PASS/BLOCK risk gate as
   `levels.py`/`risk.py`, with "trades today" counted from a `localStorage` log instead of
   `data/advice_log.jsonl`). The VADER analyzer is `www/vendor/vaderSentiment.bundle.js` (the
   `vader-sentiment` npm package's bundle, lexicon included, no extra network call). Every ported
@@ -250,11 +259,21 @@ Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (
   built debug APK) is committed at the repo root, ready to install via `adb install` — unusual for
   a binary, but requested explicitly; a rebuild must replace it with a new commit, it won't update
   itself. `btc-advisor/api_server.py` (FastAPI wrapper over `advise.run()`) still exists as a
-  desktop/CLI alternative if Ollama's richer natural-language reasoning is ever wanted again, but
+  desktop/CLI alternative with a local Ollama model, but
   the Android app no longer uses or depends on it. Same disclaimers as the rest of btc-advisor
   apply: no orders are placed, nothing runs unattended, decisions stay manual.
+  **The app always outputs an OCO** (`www/js/oco.js`): market buy + sell OCO, or a sell OCO over coins
+  already held. Never propose Stop Limit entries: the user rejected them explicitly because they mean
+  waiting. So levels and gate are computed for every signal, unlike `advise.py` (BUY only), but the app
+  only *recommends* buying when signal BUY + gate PASS + Time Machine share ≥ net-of-fees break-even.
+  `www/js/entries.js` ("¿Cuándo comprar?") gives two daily-candle buy points: close crossing above SMA50,
+  and a 1-ATR zone above the 60-day low once it stops falling. It backtests both live on the pair's full
+  history and prints the result. As of 2027-01-01 neither shows an edge on BTC (crossing: n=49, +0.04%;
+  dip: n=12, −0.7%), so never drop that line or present these points as proven.
+  Pairs: `SYMBOLS` in `config.js` (BTCUSDC, XRPUSDC), with Binance tick/step decimals. `npm run web`
+  serves `www/` locally for testing; the public page is a separate port (see the top of this file).
   The app asks for the candle timeframe on every launch (`TIMEFRAMES` in `www/js/config.js`: 5m, 15m,
-  30m, 1d; deliberately no default). This is app-only: `advise.py` stays at 5m. Score weights and
+  30m, 1h, 4h, 1d; deliberately no default). This is app-only: `advise.py` stays at 5m. Score weights and
   thresholds are the 5m ones in every timeframe, uncalibrated for the longer ones.
 - Every run appends one JSON record to `data/advice_log.jsonl` (gitignored) — full indicators, mood,
   score breakdown, signal, and levels — for history/backtesting later. No SQLite here, a flat log is
@@ -266,7 +285,7 @@ Alpaca) to this project's BTC/Binance stack — `btc-trader` wraps `advise.py` (
   ./gradlew assembleDebug` from `mobile-app/` (JDK 17+, Android SDK). Edit `www/`, never the copy under
   `android/app/src/main/assets/`.
 - **Logic is duplicated in Python and JS.** Changes to indicators, score, levels, risk gate, mood or
-  defaults in `services/` / `config.py` must be mirrored in `mobile-app/www/js/`.
+  defaults in `services/` / `config.py`, or to `timemachine.py`, must be mirrored in `mobile-app/www/js/`.
 
 ### Known limitations (most from the first live test run, 2026-08-02, 5 cycles / ~15 min, BTC ranging <0.2%)
 

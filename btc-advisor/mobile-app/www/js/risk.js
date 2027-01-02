@@ -43,7 +43,7 @@ function evaluateRisk(sizing, levels, cfg) {
   if (sizing === null) {
     add("tamaño_valido", false, "No se pudo calcular tamaño de posición (sin stop-loss).");
   } else {
-    add("tamaño_valido", true, `${sizing.units.toFixed(6)} BTC (~$${sizing.notional_usd.toFixed(2)})`);
+    add("tamaño_valido", true, `${sizing.units.toFixed(6)} ${cfg.BASE_ASSET || "BTC"} (~$${sizing.notional_usd.toFixed(2)})`);
     add(
       "monto_minimo",
       sizing.notional_usd >= cfg.MIN_NOTIONAL_USD,

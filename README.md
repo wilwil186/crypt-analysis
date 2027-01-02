@@ -19,6 +19,13 @@ El notebook `crypto_analysis.ipynb` ejecuta un pipeline completo de 64 celdas:
 
 ---
 
+## También en este repositorio
+
+- **[btc-advisor](btc-advisor)**: análisis técnico de BTC/USDC y XRP/USDC que arma una orden OCO para ejecutar a mano. Se puede usar [en la web](https://wilwil186.github.io/btc-advisor/) o [descargar para Android](https://github.com/wilwil186/crypt-analysis/raw/main/btc-advisor.apk) (versión 1.8). No coloca órdenes.
+- **[ollama-trader](ollama-trader)**: aplicación web (FastAPI y React) que genera señales con un modelo local de Ollama.
+
+---
+
 ## Instalación
 
 ```bash

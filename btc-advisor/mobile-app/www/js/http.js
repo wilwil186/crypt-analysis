@@ -19,3 +19,23 @@ async function httpGet(url, timeoutMs = 10000) {
     clearTimeout(timer);
   }
 }
+
+// Devuelve también el estado y Retry-After: la IA gratuita contesta 429 al llegar a su límite.
+async function httpPost(url, body, timeoutMs = 10000) {
+  const headers = { "Content-Type": "application/json" };
+  const http = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if (http) {
+    const res = await http.post({ url, headers, data: body, connectTimeout: 10000, readTimeout: timeoutMs });
+    const key = Object.keys(res.headers || {}).find((k) => k.toLowerCase() === "retry-after");
+    return { status: res.status, data: res.data, retryAfter: key ? res.headers[key] : null };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal });
+    return { status: res.status, data: await res.text(), retryAfter: res.headers.get("retry-after") };
+  } finally {
+    clearTimeout(timer);
+  }
+}

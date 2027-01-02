@@ -24,16 +24,19 @@
     <button id="close-settings" class="secondary">Cerrar</button>
   </div>
   <p class="hint">Solo se usan para calcular el tamaño de posición sugerido y el risk gate.
-  Todo lo demás corre en el teléfono, sin servidor ni computadora.</p>
+  Se guardan en el teléfono y no se envían a la IA.</p>
 </section>
 
 <main>
+  <label for="symbol">¿Qué par?</label>
+  <select id="symbol"></select>
+
   <label for="timeframe">¿En qué temporalidad querés el análisis?</label>
   <select id="timeframe">
     <option value="" selected disabled>Elegí la temporalidad…</option>
   </select>
 
-  <button id="refresh-btn" disabled>Consultar señal</button>
+  <button id="refresh-btn" disabled>Analizar y darme la OCO</button>
   <label class="auto-refresh">
     <input type="checkbox" id="auto-refresh" disabled>
     <span id="auto-refresh-label">Auto-refrescar (con la app abierta)</span>
@@ -44,8 +47,76 @@
   <div id="result" class="hidden">
     <div id="badge" class="badge">—</div>
     <div id="price-line" class="price-line"></div>
-    <p id="reasoning"></p>
+    <div id="advice" class="advice"></div>
 
+    <h3>¿Cuándo comprar <span class="coin"></span>?</h3>
+    <p id="entry-status"></p>
+    <div id="entry-plan"></div>
+    <p id="entry-note" class="hint"></p>
+
+    <h3>Señal técnica: <span id="signal-line"></span></h3>
+    <p class="hint">Es la opinión de la IA mirando solo los indicadores. La respuesta final es la de arriba, que
+    también cuenta comisiones, riesgo y simulación.</p>
+    <p id="reasoning"></p>
+    <p id="source-line" class="hint"></p>
+
+    <h3>Orden OCO</h3>
+    <div class="row modes">
+      <button id="mode-buy" type="button" aria-pressed="true">Quiero comprar <span class="coin"></span></button>
+      <button id="mode-hold" type="button" aria-pressed="false">Ya tengo <span class="coin"></span></button>
+    </div>
+
+    <div id="buy-block">
+      <p class="step"><strong>Paso 1: comprá</strong></p>
+      <p class="side buy">Va en <strong>COMPRAR <span class="coin"></span></strong> (Buy, botón verde)<small>Tipo de orden: Mercado (Market). Compra al instante.</small></p>
+      <div class="order">
+        <div><span><b>Total</b><small>Cuántos USDC gastás.</small></span><button type="button" class="copy" id="buy-total"></button></div>
+      </div>
+      <label for="fill-price">Precio al que te compró (opcional, ajusta la OCO)</label>
+      <input id="fill-price" type="number" min="0" step="any" inputmode="decimal">
+      <p class="step"><strong>Paso 2: apenas compre, poné la OCO</strong></p>
+    </div>
+
+    <div id="hold-block" class="hidden">
+      <label for="hold-qty" id="hold-label">Cantidad que tenés en Spot</label>
+      <input id="hold-qty" type="number" min="0" step="any" inputmode="decimal">
+    </div>
+
+    <p class="side sell">Va en <strong>VENDER <span class="coin"></span></strong> (Sell, botón rojo)<small>Tipo de orden: OCO. No vende ahora:
+      queda esperando y vende sola si el precio llega a uno de los dos lados. Al cumplirse uno, el otro se cancela.</small></p>
+    <p class="hint">Tocá un valor para copiarlo.</p>
+    <div class="order">
+      <div><span><b>TP Limit</b> (límite de toma de ganancias)<small>Si el precio sube hasta acá, vende.</small></span><button type="button" class="copy" id="oco-tp"></button></div>
+      <div><span><b>SL Trigger</b> (Activador SL: activador del stop de pérdidas)<small>Si el precio baja hasta acá, se activa la venta para frenar la pérdida.</small></span><button type="button" class="copy" id="oco-trigger"></button></div>
+      <div><span><b>SL Limit</b> (límite del stop de pérdidas)<small>Ya activado el stop, es el precio mínimo al que aceptás vender.</small></span><button type="button" class="copy" id="oco-limit"></button></div>
+      <div><span><b>Amount</b> (Monto)<small>Qué cantidad vendés.</small></span><button type="button" class="copy" id="oco-amount"></button></div>
+    </div>
+    <p id="oco-result"></p>
+    <p id="oco-note" class="hint"></p>
+
+    <h3>Time Machine</h3>
+    <p class="hint">Simula 10.000 caminos con las velas recientes del par para ver si toca antes el
+    TP o el stop. No es una predicción.</p>
+    <div id="tm-result" class="hidden">
+      <p id="tm-levels" class="hint"></p>
+      <div class="grid">
+        <div class="stat"><span>TP primero</span><strong id="tm-target"></strong></div>
+        <div class="stat"><span>Stop primero</span><strong id="tm-stop"></strong></div>
+        <div class="stat"><span>Sigue abierto</span><strong id="tm-open"></strong></div>
+      </div>
+      <p id="tm-verdict"></p>
+      <p id="tm-detail" class="hint"></p>
+    </div>
+
+    <h3>Otras temporalidades</h3>
+    <div id="overview" class="grid"></div>
+    <p id="trend-line"></p>
+
+    <h3>Risk gate <span id="gate-status"></span></h3>
+    <p id="sizing-line"></p>
+    <ul id="gate-checks"></ul>
+
+    <h3>Detalle del score</h3>
     <div class="grid">
       <div class="stat"><span>Score técnico</span><strong id="s-tech"></strong></div>
       <div class="stat"><span>Ajuste sentimiento</span><strong id="s-mood"></strong></div>
@@ -55,25 +126,21 @@
     <h3>Mood de mercado</h3>
     <p id="mood-line"></p>
 
-    <div id="levels-block" class="hidden">
-      <h3>Niveles (señal BUY)</h3>
-      <div class="grid">
-        <div class="stat"><span>Entrada</span><strong id="lv-entry"></strong></div>
-        <div class="stat"><span>Stop Loss</span><strong id="lv-sl"></strong></div>
-        <div class="stat"><span>Take Profit</span><strong id="lv-tp"></strong></div>
-        <div class="stat"><span>R:R</span><strong id="lv-rr"></strong></div>
-      </div>
-      <p id="sizing-line"></p>
-      <h3>Risk gate <span id="gate-status"></span></h3>
-      <ul id="gate-checks"></ul>
-    </div>
+    <h3>Preguntale a la IA</h3>
+    <form id="ask-form">
+      <input id="question" type="text" maxlength="150" autocomplete="off"
+        aria-label="Pregunta sobre este análisis" placeholder="Ej.: ¿por qué no conviene entrar?">
+      <button id="ask-btn" type="submit" class="wide">Preguntar</button>
+    </form>
+    <p id="answer" class="hidden"></p>
 
     <p class="timestamp" id="timestamp"></p>
   </div>
 </main>
 
 <footer>
-  <p>Todo corre en el teléfono (sin backend, sin LLM). No es asesoría financiera.
+  <p>IA: Qwen, modelo abierto, gratis y sin clave (unas 2 consultas por minuto). Los datos del
+  análisis y tus preguntas se procesan en OVHcloud (Europa). No es asesoría financiera.
   No coloca órdenes — vos decidís y ejecutás manualmente.</p>
 </footer>
 
@@ -87,8 +154,12 @@
 <script src="js/indicators.js"></script>
 <script src="js/mood.js"></script>
 <script src="js/signal.js"></script>
+<script src="js/llm.js"></script>
+<script src="js/timemachine.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/risk.js"></script>
+<script src="js/oco.js"></script>
+<script src="js/entries.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -78,11 +78,11 @@ defaults hace falta un stop de al menos ~0.8% para pasar.
 
 `mobile-app/` — app Android **standalone**, sin backend ni computadora: corre en el teléfono,
 llamando directo a Binance/Fear&Greed/RSS desde el propio dispositivo y calculando indicadores +
-score + niveles + risk gate en JavaScript (mismas fórmulas que las de arriba, verificadas número
-por número contra la versión Python). No usa Ollama — el veredicto sale del score
-determinístico, con una explicación por plantilla en vez de una respuesta de LLM. Ver
-[`mobile-app/README.md`](mobile-app/README.md) para compilar el `.apk` e instalarlo en el
-teléfono.
+score + niveles + risk gate en JavaScript (mismas fórmulas que las de arriba). El veredicto lo da
+Qwen, un modelo abierto en línea, gratis y sin API key; si no responde, sale del score. Incluye
+Time Machine y preguntas a la IA. Para instalarla, abrí
+[`btc-advisor.apk`](https://github.com/wilwil186/crypt-analysis/raw/main/btc-advisor.apk) desde el
+celular. Detalles y compilación en [`mobile-app/README.md`](mobile-app/README.md).
 
 `api_server.py` (FastAPI, wrapper de una sola ruta sobre `advise.run()`: `GET /api/signal`) sigue
 existiendo como alternativa de escritorio si alguna vez se quiere volver a usar Ollama desde un

@@ -1,8 +1,6 @@
-// Antes esto se lo pasaba a Ollama (services/signal_service.py) y el LLM devolvía
-// SIGNAL/CONFIANZA/RAZON en texto. La app del teléfono no depende de ningún LLM ni de
-// la computadora: el score ya es determinístico (igual fórmula que technical_score() +
-// mood_adjustment() en Python), así que el veredicto y la razón salen directo del
-// score, con una plantilla de texto en vez de una respuesta generada.
+// Score determinístico, igual que technical_score() + mood_adjustment() en
+// services/signal_service.py. El veredicto final lo da la IA (llm.js), como en Python; si no
+// responde, la app usa este resultado, con la razón armada por plantilla.
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
