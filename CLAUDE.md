@@ -13,8 +13,10 @@ This repo holds three unrelated projects:
 **"La página web" means <https://wilwil186.github.io/btc-advisor/>.** When the user asks to update "la
 página web" / "la web", that is the page they mean, not a local server. It lives in another repo,
 `~/Documentos/wilwil186.github.io` (folder `btc-advisor/`), and GitHub Pages publishes its `main` branch.
-It is a port of `btc-advisor/mobile-app/www/`, not a copy: keep its own header (donate button, APK link),
-disclaimer, footer, web styles, and `mood.js`/`http.js`/`signal.js` (no news, because of CORS). After
+It is a port of `btc-advisor/mobile-app/www/`, not a copy: keep its own APK link in the header, footer,
+and `mood.js`/`http.js`/`signal.js` (no news, because of CORS). `styles.css` is identical in both (the look
+comes from the TutorIA page; the layout uses the full window width), and `www/donar.js` is a copy of the
+site's root `donar.js`: change both sides together. After
 changing any JS or CSS, change the `?v=` in its `index.html`, and check the live page after pushing.
 
 There is no test suite, linter or CI anywhere in the repo; verify changes by running the affected piece.

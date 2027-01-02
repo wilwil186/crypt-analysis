@@ -3,13 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>btc-advisor</title>
+<title>BTC Advisor</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
-  <h1>btc-advisor <span id="symbol-tag"></span></h1>
-  <button id="settings-btn" aria-label="Configuración">⚙️</button>
+  <h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1f6f5c"/><path stroke="#fff" stroke-width="3" d="M18 26v28M46 10v30M32 18v32"/><path fill="#fff" d="M13 32h10v16H13zM41 15h10v18H41z"/><path fill="#ffd166" d="M27 24h10v18H27z"/></svg>BTC Advisor <span id="symbol-tag"></span></h1>
+  <div class="acciones">
+    <button type="button" id="donar" hidden>Donar</button>
+    <button type="button" id="settings-btn" aria-label="Configuración">⚙️</button>
+  </div>
 </header>
 
 <section id="settings" class="card hidden">
@@ -28,6 +31,7 @@
 </section>
 
 <main>
+  <section class="card panel">
   <label for="symbol">¿Qué par?</label>
   <select id="symbol"></select>
 
@@ -42,25 +46,25 @@
     <span id="auto-refresh-label">Auto-refrescar (con la app abierta)</span>
   </label>
 
-  <div id="status" class="hint"></div>
+  <div id="status" class="hint" role="status"></div>
+  <p class="aviso"><strong>No es asesoría financiera.</strong> Podés perder dinero al operar. La señal puede equivocarse.</p>
+  </section>
 
   <div id="result" class="hidden">
+    <section class="card todo respuesta">
     <div id="badge" class="badge">—</div>
     <div id="price-line" class="price-line"></div>
     <div id="advice" class="advice"></div>
-
-    <h3>¿Cuándo comprar <span class="coin"></span>?</h3>
+    <p class="timestamp" id="timestamp"></p>
+    </section>
+    <section class="card todo">
+    <h2>¿Cuándo comprar <span class="coin"></span>?</h2>
     <p id="entry-status"></p>
     <div id="entry-plan"></div>
     <p id="entry-note" class="hint"></p>
-
-    <h3>Señal técnica: <span id="signal-line"></span></h3>
-    <p class="hint">Es la opinión de la IA mirando solo los indicadores. La respuesta final es la de arriba, que
-    también cuenta comisiones, riesgo y simulación.</p>
-    <p id="reasoning"></p>
-    <p id="source-line" class="hint"></p>
-
-    <h3>Orden OCO</h3>
+    </section>
+    <section class="card orden">
+    <h2>Orden OCO</h2>
     <div class="row modes">
       <button id="mode-buy" type="button" aria-pressed="true">Quiero comprar <span class="coin"></span></button>
       <button id="mode-hold" type="button" aria-pressed="false">Ya tengo <span class="coin"></span></button>
@@ -93,8 +97,17 @@
     </div>
     <p id="oco-result"></p>
     <p id="oco-note" class="hint"></p>
-
-    <h3>Time Machine</h3>
+    </section>
+    <div class="columna">
+    <section class="card">
+    <h2>Señal técnica: <span id="signal-line"></span></h2>
+    <p class="hint">Es la opinión de la IA mirando solo los indicadores. La respuesta final es la de arriba, que
+    también cuenta comisiones, riesgo y simulación.</p>
+    <p id="reasoning"></p>
+    <p id="source-line" class="hint"></p>
+    </section>
+    <section class="card">
+    <h2>Time Machine</h2>
     <p class="hint">Simula 10.000 caminos con las velas recientes del par para ver si toca antes el
     TP o el stop. No es una predicción.</p>
     <div id="tm-result" class="hidden">
@@ -107,35 +120,52 @@
       <p id="tm-verdict"></p>
       <p id="tm-detail" class="hint"></p>
     </div>
-
-    <h3>Otras temporalidades</h3>
+    </section>
+    <section class="card">
+    <h2>Preguntale a la IA</h2>
+    <form id="ask-form">
+      <input id="question" type="text" maxlength="150" autocomplete="off"
+        aria-label="Pregunta sobre este análisis" placeholder="Ej.: ¿por qué no conviene entrar?">
+      <button id="ask-btn" type="submit">Preguntar</button>
+    </form>
+    <p id="answer" class="hidden"></p>
+    </section>
+    </div>
+    <div class="columna">
+    <section class="card">
+    <h2>Otras temporalidades</h2>
     <div id="overview" class="grid"></div>
     <p id="trend-line"></p>
-
-    <h3>Risk gate <span id="gate-status"></span></h3>
+    </section>
+    <section class="card">
+    <h2>Risk gate <span id="gate-status"></span></h2>
     <p id="sizing-line"></p>
     <ul id="gate-checks"></ul>
-
-    <h3>Detalle del score</h3>
+    </section>
+    <section class="card">
+    <h2>Detalle del score</h2>
     <div class="grid">
       <div class="stat"><span>Score técnico</span><strong id="s-tech"></strong></div>
       <div class="stat"><span>Ajuste sentimiento</span><strong id="s-mood"></strong></div>
       <div class="stat"><span>Score total</span><strong id="s-total"></strong></div>
     </div>
-
-    <h3>Mood de mercado</h3>
+    </section>
+    <section class="card">
+    <h2>Mood de mercado</h2>
     <p id="mood-line"></p>
-
-    <h3>Preguntale a la IA</h3>
-    <form id="ask-form">
-      <input id="question" type="text" maxlength="150" autocomplete="off"
-        aria-label="Pregunta sobre este análisis" placeholder="Ej.: ¿por qué no conviene entrar?">
-      <button id="ask-btn" type="submit" class="wide">Preguntar</button>
-    </form>
-    <p id="answer" class="hidden"></p>
-
-    <p class="timestamp" id="timestamp"></p>
+    </section>
+    </div>
   </div>
+  <section id="intro" class="card">
+    <h2>¿Compro ahora o espero?</h2>
+    <p>Elegí el par y la temporalidad. Tenés una respuesta clara y la orden lista para copiar en Binance.</p>
+    <ol>
+      <li><span aria-hidden="true">🧭</span><strong>Si conviene comprar</strong><small>Junta indicadores, riesgo, comisiones y 10.000 simulaciones.</small></li>
+      <li><span aria-hidden="true">📋</span><strong>La orden OCO completa</strong><small>Con toma de ganancias y stop. Tocás cada valor para copiarlo.</small></li>
+      <li><span aria-hidden="true">📅</span><strong>Cuándo volver a mirar</strong><small>Dos precios para vigilar, con su resultado histórico.</small></li>
+      <li><span aria-hidden="true">💬</span><strong>Respuestas a tus dudas</strong><small>Le preguntás a la IA sobre el análisis.</small></li>
+    </ol>
+  </section>
 </main>
 
 <footer>
@@ -161,5 +191,6 @@
 <script src="js/oco.js"></script>
 <script src="js/entries.js"></script>
 <script src="app.js"></script>
+<script src="donar.js"></script>
 </body>
 </html>
